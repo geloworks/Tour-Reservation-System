@@ -1,0 +1,47 @@
+import Icon from './Icon.jsx'
+
+function TourCard({ tour, isSaved, onToggleSaved }) {
+  return (
+    <article className="group min-w-0">
+      <div className="relative overflow-hidden rounded-[5px] bg-[#eeece5]">
+        <img
+          src={tour.image}
+          alt={tour.imageAlt}
+          loading="lazy"
+          className="aspect-[1.29/1] w-full object-cover transition duration-500 group-hover:scale-[1.035]"
+        />
+        <span className="absolute left-3.5 top-3.5 rounded-full bg-[#fcfaf6]/95 px-3 py-1.5 text-[10px] font-semibold text-[#435442]">
+          {tour.category}
+        </span>
+        <button
+          type="button"
+          aria-label={`${isSaved ? 'Remove' : 'Save'} ${tour.name}`}
+          aria-pressed={isSaved}
+          onClick={() => onToggleSaved(tour.id)}
+          className={`absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full transition ${
+            isSaved ? 'bg-[#315b47] text-white' : 'bg-[#fcfaf6]/95 text-[#555950] hover:text-[#315b47]'
+          }`}
+        >
+          <Icon name="heart" size={17} />
+        </button>
+      </div>
+      <div className="flex items-start justify-between gap-3 pt-3.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] text-[#81827b]">
+            <Icon name="pin" size={13} className="text-[#788978]" /> {tour.place}
+          </div>
+          <h3 className="mt-1.5 font-serif text-[20px] leading-tight tracking-[-0.25px]">{tour.name}</h3>
+          <div className="mt-2 text-[11px] text-[#81827b]">{tour.days} <span className="px-1">·</span> Small group</div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="flex items-center justify-end gap-1 text-[11px] font-semibold">
+            <Icon name="star" size={13} className="fill-[#c49555] text-[#c49555]" /> {tour.rating}
+          </div>
+          <div className="mt-2 text-[13px] font-semibold">€{tour.price}<span className="font-normal text-[#81827b]"> / person</span></div>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+export default TourCard
