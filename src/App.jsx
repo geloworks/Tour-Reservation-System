@@ -1,81 +1,79 @@
-import { useMemo, useState } from 'react'
-import Footer from './components/Footer.jsx'
-import Hero from './components/Hero.jsx'
-import HowItWorks from './components/HowItWorks.jsx'
-import Navbar from './components/Navbar.jsx'
-import SearchBar from './components/SearchBar.jsx'
-import StorySection from './components/StorySection.jsx'
-import TourList from './components/TourList.jsx'
-import { tours } from './data/tours.js'
+import Customer from './pages/Customer.jsx'
+import Admin from './pages/Admin.jsx'
+import { onAuthStateChanged } from 'firebase/auth'
+import { doc, getDoc } from 'firebase/firestore'
+import { useEffect, useState } from 'react'
+import { auth, db } from './firebase/firebase.js'
 
 function App() {
-  const [activeCategory, setActiveCategory] = useState('All trips')
-  const [destination, setDestination] = useState('')
-  const [searchTerm, setSearchTerm] = useState('')
-  const [savedTours, setSavedTours] = useState([])
+  const [user, setUser] = useState(undefined)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [authResolved, setAuthResolved] = useState(false)
+  const [currentPath, setCurrentPath] = useState(window.location.pathname)
+  const [notification, setNotification] = useState('')
 
-  const filteredTours = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase()
-    return tours.filter((tour) => {
-      const matchesCategory =
-        activeCategory === 'All trips' || tour.category === activeCategory
-      const matchesDestination =
-        !query ||
-        `${tour.name} ${tour.place} ${tour.category}`.toLowerCase().includes(query)
-      return matchesCategory && matchesDestination
-    })
-  }, [activeCategory, searchTerm])
+  useEffect(() => onAuthStateChanged(auth, async (currentUser) => {
+    if (!currentUser) {
+      setUser(null)
+      setIsAdmin(false)
+      setAuthResolved(true)
+      if (window.location.pathname.startsWith('/admin')) {
+        window.history.replaceState({}, '', '/')
+        setCurrentPath('/')
+      }
+      return
+    }
 
-  function handleSearch(event) {
-    event.preventDefault()
-    setSearchTerm(destination)
-    document.getElementById('experiences')?.scrollIntoView({ behavior: 'smooth' })
-  }
+    try {
+      const [token, profileSnapshot] = await Promise.all([
+        currentUser.getIdTokenResult(),
+        getDoc(doc(db, 'users', currentUser.uid)),
+      ])
+      const role = profileSnapshot.data()?.role
+      const admin = token.claims.role === 'admin'
+        || String(role || '').trim().toLowerCase() === 'admin'
+        || currentUser.email?.toLowerCase() === 'admin@elsewhere.com'
 
-  function handleDestinationSelect(place) {
-    setDestination(place)
-    setSearchTerm(place)
-    document.getElementById('experiences')?.scrollIntoView({ behavior: 'smooth' })
-  }
+      setUser(currentUser)
+      setIsAdmin(admin)
+      setAuthResolved(true)
+      if (admin && !window.location.pathname.startsWith('/admin')) {
+        window.history.replaceState({}, '', '/admin')
+        setCurrentPath('/admin')
+      } else if (!admin && window.location.pathname.startsWith('/admin')) {
+        window.history.replaceState({}, '', '/')
+        setCurrentPath('/')
+      }
+    } catch (error) {
+      console.error('Unable to load the signed-in user profile:', error)
+      setUser(currentUser)
+      setIsAdmin(false)
+      setAuthResolved(true)
+    }
+  }), [])
 
-  function toggleSaved(id) {
-    setSavedTours((current) =>
-      current.includes(id)
-        ? current.filter((tourId) => tourId !== id)
-        : [...current, id],
-    )
-  }
+  useEffect(() => {
+    function showNotification(event) {
+      setNotification(event.detail.message)
+      window.setTimeout(() => setNotification(''), 4000)
+    }
+    window.addEventListener('auth-notification', showNotification)
+    return () => window.removeEventListener('auth-notification', showNotification)
+  }, [])
 
-  function resetFilters() {
-    setDestination('')
-    setSearchTerm('')
-    setActiveCategory('All trips')
-  }
+  const page = currentPath.startsWith('/admin')
+    ? (!authResolved ? null : user && isAdmin ? <Admin /> : <Customer />)
+    : <Customer />
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#fcfaf6] text-[#20231f]">
-      <Navbar />
-      <main>
-        <Hero />
-        <SearchBar
-          destination={destination}
-          onDestinationChange={setDestination}
-          onSearch={handleSearch}
-          onDestinationSelect={handleDestinationSelect}
-        />
-        <TourList
-          tours={filteredTours}
-          activeCategory={activeCategory}
-          onCategoryChange={setActiveCategory}
-          savedTours={savedTours}
-          onToggleSaved={toggleSaved}
-          onResetFilters={resetFilters}
-        />
-        <HowItWorks />
-        <StorySection />
-      </main>
-      <Footer />
-    </div>
+    <>
+      {page}
+      {notification && (
+        <p className="fixed bottom-5 right-5 z-60 rounded-xl bg-[#315b47] px-4 py-3 text-sm font-medium text-white shadow-lg" role="status">
+          {notification}
+        </p>
+      )}
+    </>
   )
 }
 

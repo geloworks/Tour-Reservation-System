@@ -1,5 +1,5 @@
-import Icon from './Icon.jsx'
-import { suggestedDestinations } from '../data/tours.js'
+import Icon from '../Icon.jsx'
+import { suggestedDestinations } from '../../data/tours.js'
 
 function SearchBar({
   destination,
@@ -8,9 +8,9 @@ function SearchBar({
   onDestinationSelect,
 }) {
   return (
-    <section aria-label="Search for a trip" className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-14">
+    <section aria-label="Search for a trip" className="mx-auto max-w-360 px-5 sm:px-8 lg:px-14">
       <form onSubmit={onSearch} className="relative z-10 -mt-8 grid grid-cols-1 gap-2 rounded-xl border border-[#eae7e0] bg-white p-3 shadow-[0_14px_44px_rgba(50,48,38,0.08)] sm:-mt-11 sm:grid-cols-[1.25fr_1fr_0.9fr_auto] sm:items-center sm:gap-0 sm:rounded-full sm:p-2">
-        <label className="flex min-h-[54px] items-center gap-3 px-4 sm:border-r sm:border-[#eceae5]">
+        <label className="flex min-h-13.5 items-center gap-3 px-4 sm:border-r sm:border-[#eceae5]">
           <Icon name="pin" className="shrink-0 text-[#64836b]" />
           <span className="min-w-0 flex-1">
             <span className="block text-[10px] font-semibold uppercase tracking-[1.1px] text-[#82837c]">Where to?</span>
@@ -23,7 +23,7 @@ function SearchBar({
             />
           </span>
         </label>
-        <label className="flex min-h-[54px] items-center gap-3 px-4 sm:border-r sm:border-[#eceae5]">
+        <label className="flex min-h-13.5 items-center gap-3 px-4 sm:border-r sm:border-[#eceae5]">
           <Icon name="calendar" className="shrink-0 text-[#64836b]" />
           <span>
             <span className="block text-[10px] font-semibold uppercase tracking-[1.1px] text-[#82837c]">When</span>
@@ -37,7 +37,7 @@ function SearchBar({
             />
           </span>
         </label>
-        <label className="flex min-h-[54px] items-center gap-3 px-4">
+        <label className="flex min-h-13.5 items-center gap-3 px-4">
           <Icon name="people" className="shrink-0 text-[#64836b]" />
           <span>
             <span className="block text-[10px] font-semibold uppercase tracking-[1.1px] text-[#82837c]">Who&apos;s coming?</span>
@@ -49,7 +49,7 @@ function SearchBar({
             </select>
           </span>
         </label>
-        <button type="submit" className="flex h-[50px] items-center justify-center gap-2 rounded-full bg-[#315b47] px-6 text-[13px] font-semibold text-white transition hover:bg-[#244936]">
+        <button type="submit" className="flex h-12.5 items-center justify-center gap-2 rounded-full bg-[#315b47] px-6 text-[13px] font-semibold text-white transition hover:bg-[#244936]">
           <Icon name="search" size={17} />
           <span>Find a trip</span>
         </button>

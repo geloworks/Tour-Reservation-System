@@ -1,4 +1,6 @@
-import Icon from './Icon.jsx'
+import Icon from '../Icon.jsx'
+
+const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 function TourCard({ tour, isSaved, onToggleSaved }) {
   return (
@@ -18,9 +20,8 @@ function TourCard({ tour, isSaved, onToggleSaved }) {
           aria-label={`${isSaved ? 'Remove' : 'Save'} ${tour.name}`}
           aria-pressed={isSaved}
           onClick={() => onToggleSaved(tour.id)}
-          className={`absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full transition ${
-            isSaved ? 'bg-[#315b47] text-white' : 'bg-[#fcfaf6]/95 text-[#555950] hover:text-[#315b47]'
-          }`}
+          className={`absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full transition ${isSaved ? 'bg-[#315b47] text-white' : 'bg-[#fcfaf6]/95 text-[#555950] hover:text-[#315b47]'
+            }`}
         >
           <Icon name="heart" size={17} />
         </button>
@@ -37,7 +38,7 @@ function TourCard({ tour, isSaved, onToggleSaved }) {
           <div className="flex items-center justify-end gap-1 text-[11px] font-semibold">
             <Icon name="star" size={13} className="fill-[#c49555] text-[#c49555]" /> {tour.rating}
           </div>
-          <div className="mt-2 text-[13px] font-semibold">€{tour.price}<span className="font-normal text-[#81827b]"> / person</span></div>
+          <div className="mt-2 text-[13px] font-semibold">{peso.format(Number(tour.price || 0))}<span className="font-normal text-[#81827b]"> / person</span></div>
         </div>
       </div>
     </article>

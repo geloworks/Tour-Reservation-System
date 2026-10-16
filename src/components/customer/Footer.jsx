@@ -1,12 +1,12 @@
+import WavesIcon from '@mui/icons-material/Waves'
+
 function Footer() {
   return (
     <footer className="border-t border-[#eae7e0]">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-5 py-7 text-[11px] text-[#81827b] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-14">
+      <div className="mx-auto flex max-w-360 flex-col gap-5 px-5 py-7 text-[11px] text-[#81827b] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-14">
         <a href="#" className="flex items-center gap-2 font-serif text-lg font-semibold text-[#303630]">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#315b47] text-white">
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none">
-              <path d="M4 17.5c2.5-1.2 4.5-1.2 7 0s4.5 1.2 7 0M4 12c2.5-1.2 4.5-1.2 7 0s4.5 1.2 7 0M8 6.5c1.5-.7 3-.7 4.5 0S15.5 7.2 17 6.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-            </svg>
+            <WavesIcon aria-hidden="true" sx={{ fontSize: 18 }} />
           </span>
           elsewhere
         </a>
