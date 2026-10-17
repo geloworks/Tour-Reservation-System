@@ -7,8 +7,13 @@ function LogoutModal({ onCancel, onConfirm, isSubmitting = false }) {
         className="w-full max-w-sm rounded-3xl bg-[#fcfaf6] p-7 shadow-2xl"
         role="dialog"
       >
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#66816c]">Sign out</p>
-        <h2 id="logout-title" className="mt-2 font-serif text-3xl font-semibold tracking-tight text-[#20231f]">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#66816c]">
+          Sign out
+        </p>
+        <h2
+          id="logout-title"
+          className="mt-2 font-serif text-3xl font-semibold tracking-tight text-[#20231f]"
+        >
           Are you sure?
         </h2>
         <p className="mt-2 text-sm leading-6 text-[#686d64]">
@@ -29,12 +34,12 @@ function LogoutModal({ onCancel, onConfirm, isSubmitting = false }) {
             onClick={onConfirm}
             type="button"
           >
-            {isSubmitting ? 'Logging out…' : 'Log out'}
+            {isSubmitting ? "Logging out…" : "Log out"}
           </button>
         </div>
       </section>
     </div>
-  )
+  );
 }
 
-export default LogoutModal
+export default LogoutModal;

@@ -1,6 +1,11 @@
-import Icon from '../Icon.jsx'
+import Icon from "../Icon.jsx";
 
-const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const peso = new Intl.NumberFormat("en-PH", {
+  style: "currency",
+  currency: "PHP",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 function TourCard({ tour, isSaved, onToggleSaved }) {
   return (
@@ -17,10 +22,12 @@ function TourCard({ tour, isSaved, onToggleSaved }) {
         </span>
         <button
           type="button"
-          aria-label={`${isSaved ? 'Remove' : 'Save'} ${tour.name}`}
+          aria-label={`${isSaved ? "Remove" : "Save"} ${tour.name}`}
           aria-pressed={isSaved}
           onClick={() => onToggleSaved(tour.id)}
-          className={`absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full transition ${isSaved ? 'bg-[#315b47] text-white' : 'bg-[#fcfaf6]/95 text-[#555950] hover:text-[#315b47]'
+          className={`absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full transition ${isSaved
+            ? "bg-[#315b47] text-white"
+            : "bg-[#fcfaf6]/95 text-[#555950] hover:text-[#315b47]"
             }`}
         >
           <Icon name="heart" size={17} />
@@ -29,20 +36,33 @@ function TourCard({ tour, isSaved, onToggleSaved }) {
       <div className="flex items-start justify-between gap-3 pt-3.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11px] text-[#81827b]">
-            <Icon name="pin" size={13} className="text-[#788978]" /> {tour.place}
+            <Icon name="pin" size={13} className="text-[#788978]" />{" "}
+            {tour.place}
           </div>
-          <h3 className="mt-1.5 font-serif text-[20px] leading-tight tracking-[-0.25px]">{tour.name}</h3>
-          <div className="mt-2 text-[11px] text-[#81827b]">{tour.days} <span className="px-1">·</span> Small group</div>
+          <h3 className="mt-1.5 font-serif text-[20px] leading-tight tracking-[-0.25px]">
+            {tour.name}
+          </h3>
+          <div className="mt-2 text-[11px] text-[#81827b]">
+            {tour.days} <span className="px-1">·</span> Small group
+          </div>
         </div>
         <div className="shrink-0 text-right">
           <div className="flex items-center justify-end gap-1 text-[11px] font-semibold">
-            <Icon name="star" size={13} className="fill-[#c49555] text-[#c49555]" /> {tour.rating}
+            <Icon
+              name="star"
+              size={13}
+              className="fill-[#c49555] text-[#c49555]"
+            />{" "}
+            {tour.rating}
           </div>
-          <div className="mt-2 text-[13px] font-semibold">{peso.format(Number(tour.price || 0))}<span className="font-normal text-[#81827b]"> / person</span></div>
+          <div className="mt-2 text-[13px] font-semibold">
+            {peso.format(Number(tour.price || 0))}
+            <span className="font-normal text-[#81827b]"> / person</span>
+          </div>
         </div>
       </div>
     </article>
-  )
+  );
 }
 
-export default TourCard
+export default TourCard;
