@@ -42,7 +42,7 @@ function Customer() {
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
-      collection(db, "tours"),
+      collection(db, "tourPackages"),
       (snapshot) => {
         setFirestoreTours(
           snapshot.docs.map((item) => ({
@@ -147,7 +147,9 @@ function Customer() {
         customerName: user.displayName || user.email || "Customer",
         customerEmail: user.email || "",
         tourId: bookingTour.id,
+        packageId: bookingTour.id,
         tourName: bookingTour.name,
+        place: bookingTour.place || "",
         tourDate: bookingTour.date || "",
         guests,
         amount,
@@ -252,6 +254,21 @@ function Customer() {
               </button>
             </div>
             <div className="mt-7 border-t border-[#e4e2db] pt-6">
+              {detailsTour.itineraries?.length > 0 && (
+                <section className="mb-7">
+                  <h3 className="font-serif text-2xl">Your itinerary</h3>
+                  <ol className="mt-4 space-y-3">
+                    {detailsTour.itineraries.map((stop, index) => (
+                      <li key={`${stop.landmark}-${index}`} className="flex items-start justify-between gap-4 border-b border-[#e4e2db] pb-3 text-sm">
+                        <span><span className="mr-2 text-xs font-semibold text-[#71866f]">{String(index + 1).padStart(2, "0")}</span>{stop.landmark}</span>
+                        <span className="shrink-0 text-xs text-[#7a7b75]">
+                          {[stop.hours ? `${stop.hours}h` : "", stop.minutes ? `${stop.minutes}m` : ""].filter(Boolean).join(" ")}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
               <h3 className="font-serif text-2xl">Nearby places to explore</h3>
               {isLoadingPlaces && (
                 <p className="mt-4 text-sm text-[#7a7b75]" role="status">

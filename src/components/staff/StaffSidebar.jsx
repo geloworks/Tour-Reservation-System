@@ -1,0 +1,71 @@
+import { auth } from "../../firebase/firebase.js";
+import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
+import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
+import MailOutlineIcon from "@mui/icons-material/MailOutlined";
+import LogoutIcon from "@mui/icons-material/Logout";
+import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import logo from "../../assets/logo.jpg";
+
+const sectionIcons = {
+  Dashboard: DashboardOutlinedIcon,
+  "Tour Packages": MapOutlinedIcon,
+  "Booking Requests": BookOnlineOutlinedIcon,
+  "Pending Tours": FactCheckOutlinedIcon,
+  Messages: MailOutlineIcon,
+  Settings: SettingsOutlinedIcon,
+};
+
+function StaffSidebar({ sections, activeSection, onSectionChange, onLogout }) {
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[#e3e9e3] bg-white md:w-64">
+      <div className="flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
+        <img src={logo} alt="" className="h-9 w-9 rounded-xl object-cover" />
+        <span className="hidden font-serif text-2xl font-semibold md:inline">
+          elsewhere
+        </span>
+      </div>
+      <p className="hidden px-7 pb-3 text-[10px] font-bold uppercase tracking-[2px] text-[#9aa69c] md:block">
+        Staff menu
+      </p>
+      <nav className="space-y-1 px-3">
+        {sections.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onSectionChange(item)}
+            aria-label={item}
+            aria-current={activeSection === item ? "page" : undefined}
+            className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${activeSection === item ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
+          >
+            <span
+              className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${activeSection === item ? "bg-white/15" : "bg-[#f0f4ef]"}`}
+            >
+              {(() => {
+                const SectionIcon = sectionIcons[item];
+                return <SectionIcon sx={{ fontSize: 17 }} aria-hidden="true" />;
+              })()}
+            </span>
+            <span className="hidden md:inline">{item}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="mt-auto border-t border-[#e3e9e3] p-4 text-center md:text-left">
+        <p className="hidden truncate text-[11px] text-[#879289] md:block">
+          {auth.currentUser?.email}
+        </p>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#718078] hover:text-[#315b47]"
+        >
+          <LogoutIcon sx={{ fontSize: 16 }} aria-hidden="true" />
+          <span className="hidden md:inline">Log out</span>
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+export default StaffSidebar;

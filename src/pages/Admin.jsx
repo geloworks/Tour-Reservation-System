@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   serverTimestamp,
@@ -48,6 +49,20 @@ function Admin() {
       onSnapshot(
         collection(db, name),
         (snapshot) => {
+          if (name === "tours") {
+            snapshot.docs.forEach((tourDocument) => {
+              const tour = tourDocument.data();
+              if (["price", "date", "days"].some((field) => field in tour)) {
+                void updateDoc(tourDocument.ref, {
+                  price: deleteField(),
+                  date: deleteField(),
+                  days: deleteField(),
+                }).catch((error) =>
+                  console.error("Unable to remove legacy tour package fields:", error),
+                );
+              }
+            });
+          }
           setData((current) => ({
             ...current,
             [name]: snapshot.docs.map((item) => ({
@@ -86,14 +101,9 @@ function Admin() {
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const imageUrl = String(form.get("image") || "").trim();
-    const missingField = [
-      "name",
-      "place",
-      "category",
-      "price",
-      "date",
-      "days",
-    ].find((field) => !String(form.get(field) || "").trim());
+    const missingField = ["name", "place", "category"].find((field) =>
+      !String(form.get(field) || "").trim(),
+    );
     if (missingField) {
       setErrorMessage(
         `Please complete the ${missingField} field before creating the tour.`,
@@ -108,9 +118,6 @@ function Admin() {
       name: form.get("name"),
       place: form.get("place"),
       category: form.get("category"),
-      price: Number(form.get("price")),
-      date: form.get("date"),
-      days: form.get("days"),
       image: imageUrl || editingTour?.image || "",
       updatedAt: serverTimestamp(),
     };
@@ -118,7 +125,13 @@ function Admin() {
     try {
       tour.imageAlt = form.get("name");
 
-      if (editingTour) await updateDoc(doc(db, "tours", editingTour.id), tour);
+      if (editingTour)
+        await updateDoc(doc(db, "tours", editingTour.id), {
+          ...tour,
+          price: deleteField(),
+          date: deleteField(),
+          days: deleteField(),
+        });
       else
         await addDoc(collection(db, "tours"), {
           ...tour,

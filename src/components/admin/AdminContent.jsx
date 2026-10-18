@@ -111,9 +111,6 @@ export function Tours({
     "name",
     "place",
     "category",
-    "price",
-    "date",
-    "days",
     "image",
   ];
   const [search, setSearch] = useState("");
@@ -144,14 +141,12 @@ export function Tours({
         </button>
       </div>
       <Panel title="Tour records">
-        <table className="w-full min-w-225 text-left text-sm">
+        <table className="w-full min-w-150 text-left text-sm">
           <thead>
             <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
               <th className="px-5 py-3">Tour</th>
               <th className="px-5 py-3">Place</th>
               <th className="px-5 py-3">Category</th>
-              <th className="px-5 py-3">Price</th>
-              <th className="px-5 py-3">Date</th>
               <th className="px-5 py-3">Actions</th>
             </tr>
           </thead>
@@ -165,10 +160,6 @@ export function Tours({
                   {tour.place || "—"}
                 </td>
                 <td className="px-5 py-4">{tour.category || "—"}</td>
-                <td className="px-5 py-4 font-semibold">
-                  {peso.format(Number(tour.price || 0))}
-                </td>
-                <td className="px-5 py-4">{tour.date || "—"}</td>
                 <td className="px-5 py-4">
                   <div className="flex gap-2">
                     <button
@@ -979,6 +970,7 @@ function UserForm({ editingUser, saveUser, onCancel }) {
         >
           <option>Customer</option>
           <option>Admin</option>
+          <option>Staff</option>
         </select>
       </label>
       <label className="text-xs font-semibold text-[#59675e]">

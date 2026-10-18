@@ -1,15 +1,24 @@
 import Customer from "./pages/Customer.jsx";
 import CustomerBookings from "./pages/CustomerBookings.jsx";
 import Admin from "./pages/Admin.jsx";
+import Staff from "./pages/Staff.jsx";
 import AuthAction from "./pages/AuthAction.jsx";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { auth, db } from "./firebase/firebase.js";
 
 function App() {
   const [user, setUser] = useState(undefined);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
   const [notification, setNotification] = useState("");
@@ -24,8 +33,12 @@ function App() {
       if (!currentUser) {
         setUser(null);
         setIsAdmin(false);
+        setIsStaff(false);
         setAuthResolved(true);
-        if (window.location.pathname.startsWith("/admin")) {
+        if (
+          window.location.pathname.startsWith("/admin") ||
+          window.location.pathname.startsWith("/staff")
+        ) {
           window.history.replaceState({}, "", "/");
           setCurrentPath("/");
         }
@@ -41,6 +54,7 @@ function App() {
           await signOut(auth);
           setUser(null);
           setIsAdmin(false);
+          setIsStaff(false);
           setAuthResolved(true);
           return;
         }
@@ -51,13 +65,29 @@ function App() {
         if (checkId !== authCheckId) return;
 
         const userProfile = profileSnapshot.data() || {};
-        const role = userProfile.role;
+        let role = userProfile.role;
+        if (!role && currentUser.email) {
+          try {
+            const matchingProfiles = await getDocs(
+              query(
+                collection(db, "users"),
+                where("email", "==", currentUser.email),
+              ),
+            );
+            role = matchingProfiles.docs.find(
+              (profile) => profile.data().role,
+            )?.data().role;
+          } catch (profileLookupError) {
+            console.warn("Unable to look up the account role by email:", profileLookupError);
+          }
+        }
         const status = String(userProfile.status || "").trim().toLowerCase();
 
         if (status === "suspended") {
           await signOut(auth);
           setUser(null);
           setIsAdmin(false);
+          setIsStaff(false);
           setAuthResolved(true);
           window.dispatchEvent(
             new CustomEvent("auth-notification", {
@@ -75,9 +105,14 @@ function App() {
             .trim()
             .toLowerCase() === "admin" ||
           currentUser.email?.toLowerCase() === "admin@elsewhere.com";
+        const staff =
+          !admin &&
+          (String(token.claims.role || "").trim().toLowerCase() === "staff" ||
+            String(role || "").trim().toLowerCase() === "staff");
 
         setUser(currentUser);
         setIsAdmin(admin);
+        setIsStaff(staff);
         setAuthResolved(true);
         if (isAuthActionPath()) {
           return;
@@ -85,7 +120,15 @@ function App() {
         if (admin && !window.location.pathname.startsWith("/admin")) {
           window.history.replaceState({}, "", "/admin");
           setCurrentPath("/admin");
-        } else if (!admin && window.location.pathname.startsWith("/admin")) {
+        } else if (staff && !window.location.pathname.startsWith("/staff")) {
+          window.history.replaceState({}, "", "/staff");
+          setCurrentPath("/staff");
+        } else if (
+          !admin &&
+          !staff &&
+          (window.location.pathname.startsWith("/admin") ||
+            window.location.pathname.startsWith("/staff"))
+        ) {
           window.history.replaceState({}, "", "/");
           setCurrentPath("/");
         }
@@ -94,6 +137,7 @@ function App() {
         console.error("Unable to load the signed-in user profile:", error);
         setUser(currentUser);
         setIsAdmin(false);
+        setIsStaff(false);
         setAuthResolved(true);
       }
     }
@@ -121,6 +165,8 @@ function App() {
     <AuthAction />
   ) : currentPath.startsWith("/bookings") ? (
     <CustomerBookings />
+  ) : currentPath.startsWith("/staff") ? (
+    !authResolved ? null : user && isStaff ? <Staff user={user} /> : <Customer />
   ) : currentPath.startsWith("/admin") ? (
     !authResolved ? null : user && isAdmin ? (
       <Admin />

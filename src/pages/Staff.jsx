@@ -1,0 +1,203 @@
+import { addDoc, collection, onSnapshot, serverTimestamp, updateDoc, doc } from "firebase/firestore";
+import { signOut } from "firebase/auth";
+import { useEffect, useState } from "react";
+import LogoutModal from "../components/LogoutModal.jsx";
+import ProfileSettings from "../components/ProfileSettings.jsx";
+import StaffHeader from "../components/staff/StaffHeader.jsx";
+import StaffSidebar from "../components/staff/StaffSidebar.jsx";
+import {
+  StaffBookingRequests,
+  StaffDashboard,
+  StaffMessages,
+  StaffPendingTours,
+  StaffTourPackages,
+} from "../components/staff/StaffContent.jsx";
+import { auth, db } from "../firebase/firebase.js";
+import { recordActivity } from "../firebase/activity.js";
+
+const sections = [
+  "Dashboard",
+  "Tour Packages",
+  "Booking Requests",
+  "Pending Tours",
+  "Messages",
+  "Settings",
+];
+
+const initialData = {
+  destinations: [],
+  packages: [],
+  bookings: [],
+  messages: [],
+};
+
+function Staff({ user }) {
+  const [section, setSection] = useState("Dashboard");
+  const [data, setData] = useState(initialData);
+  const [ready, setReady] = useState([]);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [updatingBookingId, setUpdatingBookingId] = useState(null);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  useEffect(() => {
+    const collections = {
+      destinations: "tours",
+      packages: "tourPackages",
+      bookings: "bookings",
+      messages: "contactMessages",
+    };
+    const unsubscribers = Object.entries(collections).map(([key, name]) =>
+      onSnapshot(
+        collection(db, name),
+        (snapshot) => {
+          setData((current) => ({
+            ...current,
+            [key]: snapshot.docs.map((item) => ({
+              id: item.id,
+              ...item.data(),
+            })),
+          }));
+          setReady((current) => current.includes(key) ? current : [...current, key]);
+        },
+        (error) => {
+          console.error(`Unable to load ${name} for staff:`, error);
+          setErrorMessage(`Unable to load ${name}. Check your Firestore rules.`);
+          setReady((current) => current.includes(key) ? current : [...current, key]);
+        },
+      ),
+    );
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, []);
+
+  async function createPackage(packageData) {
+    setErrorMessage("");
+    try {
+      const { destination, ...details } = packageData;
+      await addDoc(collection(db, "tourPackages"), {
+        destinationId: destination.id,
+        name: details.name,
+        place: destination.place || "",
+        category: destination.category || "",
+        image: destination.image || "",
+        imageAlt: destination.imageAlt || destination.name || "",
+        imageSource: destination.imageSource || "",
+        latitude: destination.latitude ?? null,
+        longitude: destination.longitude ?? null,
+        price: details.price,
+        date: details.date,
+        days: details.days,
+        itineraries: details.itineraries,
+        status: "Active",
+        createdBy: user.uid,
+        createdByName: user.displayName || user.email || "Staff",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await recordActivity(user, "tour_package_created", `Created package: ${details.name}`).catch(
+        (error) => console.error("Unable to record package activity:", error),
+      );
+      return true;
+    } catch (error) {
+      console.error("Unable to create tour package:", error);
+      setErrorMessage(
+        error?.code === "permission-denied"
+          ? "Unable to create the package. Check your Firestore rules."
+          : "Unable to create the package. Please try again.",
+      );
+      return false;
+    }
+  }
+
+  async function updateBookingStatus(booking, status) {
+    setUpdatingBookingId(booking.id);
+    setErrorMessage("");
+    try {
+      await updateDoc(doc(db, "bookings", booking.id), {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+      await recordActivity(
+        user,
+        status === "Confirmed" ? "booking_approved" : "booking_declined",
+        `${status === "Confirmed" ? "Approved" : "Declined"} booking for ${booking.tourName || "tour package"}`,
+      ).catch((error) => console.error("Unable to record booking activity:", error));
+    } catch (error) {
+      console.error("Unable to update booking request:", error);
+      setErrorMessage(
+        error?.code === "permission-denied"
+          ? "Unable to update this request. Check your Firestore rules."
+          : "Unable to update this booking request. Please try again.",
+      );
+    } finally {
+      setUpdatingBookingId(null);
+    }
+  }
+
+  async function handleLogout() {
+    setIsSigningOut(true);
+    try {
+      if (auth.currentUser) {
+        await recordActivity(auth.currentUser, "logged_out", "Logged out").catch(
+          (error) => console.error("Unable to record logout activity:", error),
+        );
+      }
+      await signOut(auth);
+      setShowLogoutModal(false);
+    } catch (error) {
+      console.error("Unable to log out:", error);
+      setErrorMessage("We could not log you out. Please try again.");
+    } finally {
+      setIsSigningOut(false);
+    }
+  }
+
+  const loading = ready.length < Object.keys(initialData).length;
+
+  return (
+    <div className="min-h-screen bg-[#f6f8f5] text-[#17211b]">
+      <StaffSidebar
+        sections={sections}
+        activeSection={section}
+        onSectionChange={setSection}
+        onLogout={() => setShowLogoutModal(true)}
+      />
+      <main className="pl-20 md:pl-64">
+        <StaffHeader section={section} />
+        <div className="mx-auto max-w-7xl space-y-6 px-5 py-7 sm:px-8 lg:px-10">
+          {errorMessage && (
+            <p role="alert" className="rounded-xl border border-[#f0d1cb] bg-[#fff7f5] px-4 py-3 text-sm text-[#a24a43]">
+              {errorMessage}
+            </p>
+          )}
+          {loading ? (
+            <div className="rounded-2xl border border-[#e3e9e3] bg-white px-6 py-20 text-center text-sm text-[#7a8780]">
+              Loading staff workspace...
+            </div>
+          ) : section === "Dashboard" ? (
+            <StaffDashboard destinations={data.destinations} packages={data.packages} bookings={data.bookings} />
+          ) : section === "Tour Packages" ? (
+            <StaffTourPackages destinations={data.destinations} packages={data.packages} onCreatePackage={createPackage} />
+          ) : section === "Booking Requests" ? (
+            <StaffBookingRequests bookings={data.bookings} onStatusChange={updateBookingStatus} updatingBookingId={updatingBookingId} />
+          ) : section === "Pending Tours" ? (
+            <StaffPendingTours packages={data.packages} bookings={data.bookings} />
+          ) : section === "Messages" ? (
+            <StaffMessages messages={data.messages} />
+          ) : section === "Settings" && user ? (
+            <ProfileSettings user={user} embedded />
+          ) : null}
+        </div>
+      </main>
+      {showLogoutModal && (
+        <LogoutModal
+          isSubmitting={isSigningOut}
+          onCancel={() => setShowLogoutModal(false)}
+          onConfirm={handleLogout}
+        />
+      )}
+    </div>
+  );
+}
+
+export default Staff;

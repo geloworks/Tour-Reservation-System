@@ -69,14 +69,16 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="flex items-center justify-end gap-1 text-[11px] font-semibold">
-            <Icon
-              name="star"
-              size={13}
-              className="fill-[#c49555] text-[#c49555]"
-            />{" "}
-            {tour.rating}
-          </div>
+          {tour.rating != null && (
+            <div className="flex items-center justify-end gap-1 text-[11px] font-semibold">
+              <Icon
+                name="star"
+                size={13}
+                className="fill-[#c49555] text-[#c49555]"
+              />{" "}
+              {tour.rating}
+            </div>
+          )}
           <div className="mt-2 text-[13px] font-semibold">
             {peso.format(Number(tour.price || 0))}
             <span className="font-normal text-[#81827b]"> / person</span>
