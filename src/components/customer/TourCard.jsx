@@ -7,16 +7,28 @@ const peso = new Intl.NumberFormat("en-PH", {
   maximumFractionDigits: 2,
 });
 
-function TourCard({ tour, isSaved, onToggleSaved, onBook }) {
+function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
   return (
     <article className="group min-w-0">
       <div className="relative overflow-hidden rounded-[5px] bg-[#eeece5]">
-        <img
-          src={tour.image}
-          alt={tour.imageAlt}
-          loading="lazy"
-          className="aspect-[1.29/1] w-full object-cover transition duration-500 group-hover:scale-[1.035]"
-        />
+        {tour.image ? (
+          <img
+            src={tour.image}
+            alt={tour.imageAlt || tour.name}
+            loading="lazy"
+            className="aspect-[1.29/1] w-full object-cover transition duration-500 group-hover:scale-[1.035]"
+          />
+        ) : (
+          <div
+            aria-label={`${tour.name} destination placeholder`}
+            className="flex aspect-[1.29/1] items-center justify-center bg-[radial-gradient(circle_at_top_left,#b8cbb8,#315b47)] px-6 text-center text-white"
+            role="img"
+          >
+            <span className="font-serif text-2xl italic">
+              {tour.place || "Explore somewhere new"}
+            </span>
+          </div>
+        )}
         <span className="absolute left-3.5 top-3.5 rounded-full bg-[#fcfaf6]/95 px-3 py-1.5 text-[10px] font-semibold text-[#435442]">
           {tour.category}
         </span>
@@ -33,6 +45,16 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook }) {
           <Icon name="heart" size={17} />
         </button>
       </div>
+      {tour.imageSource && (
+        <a
+          href={tour.imageSource}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-1 block text-[10px] text-[#81827b] underline underline-offset-2 hover:text-[#315b47]"
+        >
+          Image source
+        </a>
+      )}
       <div className="flex items-start justify-between gap-3 pt-3.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11px] text-[#81827b]">
@@ -63,8 +85,15 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook }) {
       </div>
       <button
         type="button"
+        onClick={() => onViewDetails(tour)}
+        className="mt-4 w-full rounded-full border border-[#315b47] px-5 py-3 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef2ed]"
+      >
+        Explore the area
+      </button>
+      <button
+        type="button"
         onClick={() => onBook(tour)}
-        className="mt-4 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
+        className="mt-2 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
       >
         Book this trip
       </button>

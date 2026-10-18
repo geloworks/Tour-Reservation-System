@@ -2,6 +2,7 @@ import { auth } from "../../firebase/firebase.js";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import MailOutlineIcon from "@mui/icons-material/MailOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutlineOutlined";
@@ -13,6 +14,7 @@ const sectionIcons = {
   Tours: MapOutlinedIcon,
   Users: PeopleOutlineIcon,
   Bookings: BookOnlineOutlinedIcon,
+  Messages: MailOutlineIcon,
   Sales: AnalyticsOutlinedIcon,
   Settings: SettingsOutlinedIcon,
 };

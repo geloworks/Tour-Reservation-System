@@ -49,7 +49,26 @@ function App() {
           getDoc(doc(db, "users", currentUser.uid)),
         ]);
         if (checkId !== authCheckId) return;
-        const role = profileSnapshot.data()?.role;
+
+        const userProfile = profileSnapshot.data() || {};
+        const role = userProfile.role;
+        const status = String(userProfile.status || "").trim().toLowerCase();
+
+        if (status === "suspended") {
+          await signOut(auth);
+          setUser(null);
+          setIsAdmin(false);
+          setAuthResolved(true);
+          window.dispatchEvent(
+            new CustomEvent("auth-notification", {
+              detail: {
+                message: "This account has been suspended. Please contact an administrator.",
+              },
+            }),
+          );
+          return;
+        }
+
         const admin =
           token.claims.role === "admin" ||
           String(role || "")

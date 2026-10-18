@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { searchWikimediaImages } from "../../services/wikimedia.js";
 
 const peso = new Intl.NumberFormat("en-PH", {
   style: "currency",
@@ -31,9 +32,6 @@ export function Dashboard({ data, earnings, activities = [] }) {
           >
             <p className="text-xs text-[#7b8980]">{label}</p>
             <p className="mt-4 text-2xl font-bold">{value}</p>
-            <p className="mt-2 text-[11px] text-[#5c8663]">
-              Live from Firestore
-            </p>
           </article>
         ))}
       </div>
@@ -247,13 +245,19 @@ export function Users({
 }) {
   const [search, setSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState(null);
-  const filteredUsers = users.filter((user) =>
+  const activeUsers = users.filter(
+    (user) => user.status !== "Archived",
+  );
+  const archivedUsers = users.filter(
+    (user) => user.status === "Archived",
+  );
+  const filteredUsers = activeUsers.filter((user) =>
     `${user.name || user.displayName} ${user.email} ${user.role} ${user.status}`
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row">
         <input
           value={search}
@@ -313,7 +317,7 @@ export function Users({
                       onClick={() => setPendingDelete(user)}
                       className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43]"
                     >
-                      Delete
+                      Archive
                     </button>
                   </div>
                 </td>
@@ -321,8 +325,44 @@ export function Users({
             ))}
           </tbody>
         </table>
-        {!filteredUsers.length && <Empty message="No matching users found." />}
+        {!filteredUsers.length && <Empty message="No matching active users found." />}
       </Panel>
+
+      <Panel title="Archived users">
+        {archivedUsers.length ? (
+          <table className="w-full min-w-200 text-left text-sm">
+            <thead>
+              <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+                <th className="px-5 py-3">Name</th>
+                <th className="px-5 py-3">Email</th>
+                <th className="px-5 py-3">Role</th>
+                <th className="px-5 py-3">Archived</th>
+              </tr>
+            </thead>
+            <tbody>
+              {archivedUsers.map((user) => (
+                <tr key={user.id} className="border-b border-[#edf0eb]">
+                  <td className="px-5 py-4 font-semibold">
+                    {user.name || user.displayName || "Unnamed user"}
+                  </td>
+                  <td className="px-5 py-4 text-[#718078]">
+                    {user.email || "No email"}
+                  </td>
+                  <td className="px-5 py-4">{user.role || "Customer"}</td>
+                  <td className="px-5 py-4 text-[#718078]">
+                    {user.archivedAt?.toDate?.().toLocaleDateString("en-PH", {
+                      dateStyle: "medium",
+                    }) || "Recently archived"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <Empty message="No archived users yet." />
+        )}
+      </Panel>
+
       {showModal && (
         <Modal
           title={editingUser ? "Edit user profile" : "Add user profile"}
@@ -368,14 +408,14 @@ function DeleteConfirmModal({ itemName, onCancel, onConfirm }) {
         role="dialog"
       >
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a24a43]">
-          Delete record
+          Archive record
         </p>
         <h2 id="delete-title" className="mt-2 text-2xl font-bold">
           Are you sure?
         </h2>
         <p className="mt-2 text-sm leading-6 text-[#686d64]">
-          Are you sure you want to delete <strong>{itemName}</strong>? This
-          action cannot be undone.
+          Are you sure you want to archive <strong>{itemName}</strong>? This
+          keeps the record for history without showing it in the active user list.
         </p>
         <div className="mt-7 flex justify-end gap-3">
           <button
@@ -390,7 +430,7 @@ function DeleteConfirmModal({ itemName, onCancel, onConfirm }) {
             onClick={onConfirm}
             className="rounded-full bg-[#a24a43] px-5 py-3 text-sm font-semibold text-white hover:bg-[#843c37]"
           >
-            Delete
+            Archive
           </button>
         </div>
       </section>
@@ -431,6 +471,49 @@ export function Bookings({ bookings }) {
         </tbody>
       </table>
       {!bookings.length && <Empty message="No bookings found in Firestore." />}
+    </Panel>
+  );
+}
+
+export function Messages({ messages }) {
+  const sortedMessages = [...messages].sort(
+    (first, second) => getTimestamp(second.createdAt) - getTimestamp(first.createdAt),
+  );
+
+  return (
+    <Panel title={`Contact messages (${messages.length})`}>
+      {sortedMessages.length ? (
+        <div className="divide-y divide-[#edf0eb]">
+          {sortedMessages.map((message) => (
+            <article key={message.id} className="space-y-3 px-5 py-5">
+              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                <div>
+                  <h3 className="font-semibold text-[#303630]">
+                    {message.name || "Unnamed sender"}
+                  </h3>
+                  <a
+                    href={`mailto:${encodeURIComponent(message.email || "")}`}
+                    className="text-sm text-[#315b47] hover:underline"
+                  >
+                    {message.email || "No email provided"}
+                  </a>
+                </div>
+                <time className="text-xs text-[#879289]">
+                  {message.createdAt?.toDate?.().toLocaleString("en-PH", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }) || "Just received"}
+                </time>
+              </div>
+              <p className="whitespace-pre-wrap wrap-break-word text-sm leading-6 text-[#59635b]">
+                {message.message}
+              </p>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <Empty message="No contact messages have been received yet." />
+      )}
     </Panel>
   );
 }
@@ -636,6 +719,10 @@ function TourForm({ fields, editingTour, saveTour, onCancel }) {
   );
   const [selectedImageName, setSelectedImageName] = useState("");
   const [imageError, setImageError] = useState("");
+  const [imageResults, setImageResults] = useState([]);
+  const [isSearchingImages, setIsSearchingImages] = useState(false);
+  const [imageSearchError, setImageSearchError] = useState("");
+  const [imageSource, setImageSource] = useState(editingTour?.imageSource || "");
 
   function handleImageUpload(event) {
     const file = event.target.files?.[0];
@@ -697,11 +784,14 @@ function TourForm({ fields, editingTour, saveTour, onCancel }) {
       onSubmit={async (event) => {
         const imageInput = event.currentTarget.elements.namedItem("image");
         imageInput.value = image || imageUrl;
+        event.currentTarget.elements.namedItem("imageSource").value = imageSource;
         const saved = await saveTour(event);
         if (saved) {
           setImage("");
           setImageUrl("");
           setSelectedImageName("");
+          setImageSource("");
+          setImageResults([]);
         }
       }}
       className="mt-6 grid gap-4 md:grid-cols-2"
@@ -730,12 +820,46 @@ function TourForm({ fields, editingTour, saveTour, onCancel }) {
       ))}
       <label className="block text-xs font-semibold capitalize text-[#59675e] md:col-span-2">
         Tour image
+        <button
+          type="button"
+          onClick={async () => {
+            const place = String(
+              document.querySelector('input[name="place"]')?.value || "",
+            ).trim();
+            if (!place) {
+              setImageSearchError("Enter the tour place first.");
+              return;
+            }
+            setIsSearchingImages(true);
+            setImageSearchError("");
+            try {
+              const results = await searchWikimediaImages(place);
+              setImageResults(results);
+              if (!results.length) {
+                setImageSearchError("No Wikimedia Commons images were found.");
+              }
+            } catch (error) {
+              console.error("Unable to search Wikimedia Commons:", error);
+              setImageSearchError(
+                "Unable to search Wikimedia Commons right now. Please try again.",
+              );
+            } finally {
+              setIsSearchingImages(false);
+            }
+          }}
+          disabled={isSearchingImages}
+          className="mb-2 rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:opacity-60"
+        >
+          {isSearchingImages ? "Searching Wikimedia..." : "Find Wikimedia image"}
+        </button>
+        <input name="imageSource" type="hidden" value={imageSource} readOnly />
         <input
           value={imageUrl}
           onChange={(event) => {
             setImageUrl(event.target.value);
             setImage("");
             setSelectedImageName("");
+            setImageSource("");
           }}
           placeholder="Paste a publicly accessible image URL"
           className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal"
@@ -768,6 +892,42 @@ function TourForm({ fields, editingTour, saveTour, onCancel }) {
             {imageError}
           </span>
         )}
+        {imageSearchError && (
+          <span className="mt-1 block text-[11px] font-normal text-[#a24a43]">
+            {imageSearchError}
+          </span>
+        )}
+        {imageResults.length > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {imageResults.map((result) => (
+              <button
+                key={result.imageUrl}
+                type="button"
+                onClick={() => {
+                  setImageUrl(result.imageUrl);
+                  setImage("");
+                  setSelectedImageName(result.title);
+                  setImageSource(result.sourceUrl);
+                  setImageResults([]);
+                }}
+                className="overflow-hidden rounded-lg border border-[#e1e7e1] bg-white text-left hover:border-[#66816c]"
+              >
+                <img
+                  src={result.imageUrl}
+                  alt={result.title}
+                  loading="lazy"
+                  className="h-24 w-full object-cover"
+                />
+                <span className="block truncate px-2 py-1.5 text-[10px] font-normal text-[#59675e]">
+                  {result.title}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        <span className="mt-1 block text-[11px] font-normal text-[#718078]">
+          Wikimedia Commons images include a source link when available.
+        </span>
       </label>
       <div className="flex gap-2 md:col-span-2">
         <button

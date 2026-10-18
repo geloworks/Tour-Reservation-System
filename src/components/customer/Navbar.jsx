@@ -93,14 +93,14 @@ function Navbar() {
                 {user.displayName || user.email}
               </span>
               <button
-                className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
+                className="cursor-pointer rounded-md px-2 py-2 text-[13px] font-medium text-[#565a53] transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
                 onClick={() => setShowProfileSettings(true)}
                 type="button"
               >
                 Settings
               </button>
               <button
-                className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
+                className="cursor-pointer rounded-md px-2 py-2 text-[13px] font-medium text-[#565a53] transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
                 onClick={() => setShowLogoutModal(true)}
                 type="button"
               >
@@ -126,7 +126,7 @@ function Navbar() {
             </>
           )}
           <a
-            href="/#experiences"
+            href="/trips"
             className="rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
           >
             Explore trips
@@ -163,7 +163,7 @@ function Navbar() {
                 {user.displayName || user.email}
               </span>
               <button
-                className="text-left"
+                className="cursor-pointer rounded-md px-2 py-2 text-left transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
                 onClick={() => {
                   setShowProfileSettings(true);
                   closeMenu();
@@ -173,7 +173,7 @@ function Navbar() {
                 Settings
               </button>
               <button
-                className="text-left"
+                className="cursor-pointer rounded-md px-2 py-2 text-left transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
                 onClick={() => setShowLogoutModal(true)}
                 type="button"
               >

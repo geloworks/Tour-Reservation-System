@@ -3,14 +3,31 @@ import TourCard from "./TourCard.jsx";
 
 function TourList({
   tours,
-  categories,
-  activeCategory,
-  onCategoryChange,
+  isLoading,
   savedTours,
   onToggleSaved,
   onBook,
-  onResetFilters,
+  onViewDetails,
 }) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const featuredTours = [...tours]
+    .sort((first, second) => {
+      const firstDate = first.date ? new Date(`${first.date}T00:00:00`) : null;
+      const secondDate = second.date ? new Date(`${second.date}T00:00:00`) : null;
+      const firstUpcoming = firstDate && !Number.isNaN(firstDate) && firstDate >= today;
+      const secondUpcoming = secondDate && !Number.isNaN(secondDate) && secondDate >= today;
+
+      if (firstUpcoming && secondUpcoming) return firstDate - secondDate;
+      if (firstUpcoming) return -1;
+      if (secondUpcoming) return 1;
+
+      const firstAdded = first.createdAt?.toMillis?.() || 0;
+      const secondAdded = second.createdAt?.toMillis?.() || 0;
+      return secondAdded - firstAdded;
+    })
+    .slice(0, 3);
+
   return (
     <section
       id="experiences"
@@ -30,60 +47,41 @@ function TourList({
           </p>
         </div>
         <a
-          href="#experiences"
+          href="/trips"
           className="hidden items-center gap-2 pb-1 text-[13px] font-semibold text-[#315b47] transition hover:gap-3 sm:flex"
         >
           See all trips <Icon name="arrowRight" size={17} />
         </a>
       </div>
 
-      <div className="mt-8 flex gap-2 overflow-x-auto pb-2">
-        {categories.map((category) => (
-          <button
-            key={category}
-            type="button"
-            onClick={() => onCategoryChange(category)}
-            aria-pressed={activeCategory === category}
-            className={`shrink-0 rounded-full border px-4 py-2.5 text-[12px] font-medium transition ${activeCategory === category
-                ? "border-[#315b47] bg-[#315b47] text-white"
-                : "border-[#e4e2db] bg-transparent text-[#686b64] hover:border-[#9bac98] hover:text-[#315b47]"
-              }`}
-          >
-            {category}
-          </button>
-        ))}
-      </div>
-
-      {tours.length > 0 ? (
-        <div className="mt-5 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-          {tours.map((tour) => (
+      {isLoading ? (
+        <p className="mt-8 text-sm text-[#7a7b75]" role="status">
+          Finding your next adventure...
+        </p>
+      ) : featuredTours.length > 0 ? (
+        <div className="mt-8 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          {featuredTours.map((tour) => (
             <TourCard
               key={tour.id}
               tour={tour}
               isSaved={savedTours.includes(tour.id)}
               onToggleSaved={onToggleSaved}
               onBook={onBook}
+              onViewDetails={onViewDetails}
             />
           ))}
         </div>
       ) : (
-        <div className="mt-6 rounded-xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
+        <div className="mt-8 rounded-xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
           <Icon name="search" size={24} className="mx-auto text-[#71866f]" />
-          <h3 className="mt-3 font-serif text-2xl">No trips found just yet</h3>
+          <h3 className="mt-3 font-serif text-2xl">New trips are on their way</h3>
           <p className="mt-2 text-sm text-[#7a7b75]">
-            Try a different destination or explore all our trips.
+            Stay tuned for exciting adventures. We&apos;re adding more trips soon.
           </p>
-          <button
-            type="button"
-            onClick={onResetFilters}
-            className="mt-4 text-sm font-semibold text-[#315b47] underline underline-offset-4"
-          >
-            Show all trips
-          </button>
         </div>
       )}
       <a
-        href="#experiences"
+        href="/trips"
         className="mt-7 flex items-center justify-center gap-2 text-[13px] font-semibold text-[#315b47] sm:hidden"
       >
         See all trips <Icon name="arrowRight" size={17} />

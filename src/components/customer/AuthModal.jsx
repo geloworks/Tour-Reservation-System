@@ -541,7 +541,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
             className="font-semibold text-[#315b47] underline-offset-4 hover:underline"
             disabled={isSubmitting}
             onClick={() => {
-              setMode("login");
+              setMode(isSignup || isReset ? "login" : "signup");
               setErrorMessage("");
               setConfirmationSent(false);
               setResetSent(false);

@@ -228,16 +228,7 @@ function ProfileSettings({ user, onClose, embedded = false }) {
               {successMessage}
             </p>
           )}
-          <div className="flex justify-end gap-3 pt-2">
-            {!embedded && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53]"
-              >
-                Cancel
-              </button>
-            )}
+          <div className="flex justify-end pt-2">
             <button
               type="submit"
               disabled={isSaving}
@@ -280,13 +271,15 @@ function ProfileSettings({ user, onClose, embedded = false }) {
               className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#315b47]"
               required
             />
-            <button
-              type="submit"
-              disabled={isChangingPassword}
-              className="rounded-full border border-[#315b47] px-5 py-3 text-sm font-semibold text-[#315b47] disabled:opacity-60"
-            >
-              {isChangingPassword ? "Changing..." : "Change password"}
-            </button>
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={isChangingPassword}
+                className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {isChangingPassword ? "Changing..." : "Change password"}
+              </button>
+            </div>
           </div>
         </form>
       </section>
