@@ -1,4 +1,5 @@
 import Customer from "./pages/Customer.jsx";
+import CustomerBookings from "./pages/CustomerBookings.jsx";
 import Admin from "./pages/Admin.jsx";
 import AuthAction from "./pages/AuthAction.jsx";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -99,6 +100,8 @@ function App() {
 
   const page = currentPath.startsWith("/auth/action") ? (
     <AuthAction />
+  ) : currentPath.startsWith("/bookings") ? (
+    <CustomerBookings />
   ) : currentPath.startsWith("/admin") ? (
     !authResolved ? null : user && isAdmin ? (
       <Admin />

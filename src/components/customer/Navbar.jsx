@@ -19,6 +19,14 @@ function Navbar() {
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
 
+  useEffect(() => {
+    function openAuth(event) {
+      setAuthMode(event.detail?.mode || "login");
+    }
+    window.addEventListener("open-auth", openAuth);
+    return () => window.removeEventListener("open-auth", openAuth);
+  }, []);
+
   function closeMenu() {
     setMobileMenuOpen(false);
   }
@@ -50,7 +58,7 @@ function Navbar() {
     <header className="relative z-20 border-b border-[#eae7e0]">
       <div className="mx-auto flex h-19 max-w-360 items-center justify-between px-5 sm:px-8 lg:px-14">
         <a
-          href="#"
+          href="/"
           aria-label="Elsewhere home"
           className="flex items-center gap-2.5"
         >
@@ -61,26 +69,26 @@ function Navbar() {
         </a>
 
         <nav className="hidden items-center gap-9 text-[13px] font-medium text-[#565a53] md:flex">
-          <a href="#experiences" className="transition hover:text-[#315b47]">
+          <a href="/#experiences" className="transition hover:text-[#315b47]">
             Find a trip
           </a>
-          <a href="#how-it-works" className="transition hover:text-[#315b47]">
+          <a href="/#how-it-works" className="transition hover:text-[#315b47]">
             How it works
           </a>
-          <a href="#our-story" className="transition hover:text-[#315b47]">
+          <a href="/#our-story" className="transition hover:text-[#315b47]">
             Our story
           </a>
         </nav>
 
         <div className="hidden items-center gap-6 md:flex">
-          <a
-            href="#experiences"
-            className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
-          >
-            Become a host
-          </a>
           {user ? (
             <>
+              <a
+                href="/bookings"
+                className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
+              >
+                My bookings
+              </a>
               <span className="max-w-36 truncate text-[13px] font-medium text-[#565a53]">
                 {user.displayName || user.email}
               </span>
@@ -118,7 +126,7 @@ function Navbar() {
             </>
           )}
           <a
-            href="#experiences"
+            href="/#experiences"
             className="rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
           >
             Explore trips
@@ -137,20 +145,20 @@ function Navbar() {
       </div>
       {mobileMenuOpen && (
         <nav className="absolute left-0 right-0 top-full flex flex-col gap-5 border-b border-[#eae7e0] bg-[#fcfaf6] px-6 py-6 text-sm font-medium shadow-lg md:hidden">
-          <a href="#experiences" onClick={closeMenu}>
+          <a href="/#experiences" onClick={closeMenu}>
             Find a trip
           </a>
-          <a href="#how-it-works" onClick={closeMenu}>
+          <a href="/#how-it-works" onClick={closeMenu}>
             How it works
           </a>
-          <a href="#our-story" onClick={closeMenu}>
+          <a href="/#our-story" onClick={closeMenu}>
             Our story
-          </a>
-          <a href="#experiences" onClick={closeMenu}>
-            Become a host
           </a>
           {user ? (
             <>
+              <a href="/bookings" onClick={closeMenu}>
+                My bookings
+              </a>
               <span className="truncate text-[#686d64]">
                 {user.displayName || user.email}
               </span>

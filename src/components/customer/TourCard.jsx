@@ -7,7 +7,7 @@ const peso = new Intl.NumberFormat("en-PH", {
   maximumFractionDigits: 2,
 });
 
-function TourCard({ tour, isSaved, onToggleSaved }) {
+function TourCard({ tour, isSaved, onToggleSaved, onBook }) {
   return (
     <article className="group min-w-0">
       <div className="relative overflow-hidden rounded-[5px] bg-[#eeece5]">
@@ -61,6 +61,13 @@ function TourCard({ tour, isSaved, onToggleSaved }) {
           </div>
         </div>
       </div>
+      <button
+        type="button"
+        onClick={() => onBook(tour)}
+        className="mt-4 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
+      >
+        Book this trip
+      </button>
     </article>
   );
 }

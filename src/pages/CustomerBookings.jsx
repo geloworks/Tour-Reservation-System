@@ -1,0 +1,214 @@
+import {
+  collection,
+  onSnapshot,
+  query,
+  where,
+} from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import { useEffect, useMemo, useState } from "react";
+import Footer from "../components/customer/Footer.jsx";
+import Navbar from "../components/customer/Navbar.jsx";
+import { auth, db } from "../firebase/firebase.js";
+
+const peso = new Intl.NumberFormat("en-PH", {
+  style: "currency",
+  currency: "PHP",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function bookingDate(booking) {
+  return booking.createdAt?.toDate?.() || new Date(booking.createdAt || 0);
+}
+
+function formatDate(value) {
+  if (!value) return "Date to be confirmed";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-PH", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      });
+}
+
+function BookingCard({ booking }) {
+  const status = booking.status || "Pending";
+  return (
+    <article className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
+            {booking.place || "Elsewhere trip"}
+          </p>
+          <h3 className="mt-2 font-serif text-2xl">{booking.tourName || "Unnamed trip"}</h3>
+          <p className="mt-2 text-sm text-[#7a7b75]">
+            Travel date: {formatDate(booking.tourDate)}
+          </p>
+        </div>
+        <span
+          className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${
+            status.toLowerCase() === "confirmed"
+              ? "bg-[#e4f1e5] text-[#315b47]"
+              : status.toLowerCase() === "cancelled"
+                ? "bg-[#fff0ec] text-[#a24a43]"
+                : "bg-[#f5efe1] text-[#8a6838]"
+          }`}
+        >
+          {status}
+        </span>
+      </div>
+      <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t border-[#edf0eb] pt-4 text-sm text-[#7a7b75]">
+        <span>
+          {booking.guests || 1} {(booking.guests || 1) === 1 ? "guest" : "guests"}
+        </span>
+        <span className="font-semibold text-[#20231f]">
+          {peso.format(Number(booking.amount || 0))}
+        </span>
+        <span>Booked {bookingDate(booking).toLocaleDateString("en-PH")}</span>
+      </div>
+      {booking.notes && (
+        <p className="mt-4 rounded-xl bg-[#f7f8f3] px-4 py-3 text-sm text-[#686b64]">
+          Note: {booking.notes}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function CustomerBookings() {
+  const [user, setUser] = useState(undefined);
+  const [bookings, setBookings] = useState([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const bookingsQuery = query(
+      collection(db, "bookings"),
+      where("userId", "==", user.uid),
+    );
+    return onSnapshot(
+      bookingsQuery,
+      (snapshot) => {
+        setBookings(
+          snapshot.docs
+            .map((item) => ({ id: item.id, ...item.data() }))
+            .sort((first, second) => bookingDate(second) - bookingDate(first)),
+        );
+        setError("");
+      },
+      (snapshotError) => {
+        console.error("Unable to load customer bookings:", snapshotError);
+        setError("We could not load your bookings. Please try again later.");
+      },
+    );
+  }, [user]);
+
+  const { upcoming, history } = useMemo(() => {
+    const pastStatuses = new Set(["cancelled", "completed", "declined"]);
+    return bookings.reduce(
+      (groups, booking) => {
+        if (pastStatuses.has(String(booking.status || "").toLowerCase())) {
+          groups.history.push(booking);
+        } else {
+          groups.upcoming.push(booking);
+        }
+        return groups;
+      },
+      { upcoming: [], history: [] },
+    );
+  }, [bookings]);
+
+  return (
+    <div className="min-h-screen bg-[#fcfaf6] text-[#20231f]">
+      <Navbar />
+      <main className="mx-auto max-w-360 px-5 py-14 sm:px-8 sm:py-20 lg:px-14">
+        <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
+          Your journeys
+        </p>
+        <h1 className="mt-3 font-serif text-4xl tracking-[-1px] sm:text-5xl">
+          My bookings
+        </h1>
+        <p className="mt-3 max-w-xl text-sm leading-6 text-[#7a7b75]">
+          Keep track of upcoming trips and revisit the places you have already
+          booked.
+        </p>
+
+        {user === undefined ? (
+          <div className="mt-10 rounded-2xl border border-[#e3e9e3] bg-white px-6 py-14 text-center text-sm text-[#7a8780]">
+            Loading your bookings...
+          </div>
+        ) : !user ? (
+          <div className="mt-10 rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
+            <h2 className="font-serif text-2xl">Sign in to see your bookings</h2>
+            <p className="mt-2 text-sm text-[#7a7b75]">
+              Your booking history is available after you sign in.
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("open-auth", { detail: { mode: "login" } }),
+                )
+              }
+              className="mt-5 rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white hover:bg-[#244936]"
+            >
+              Log in
+            </button>
+          </div>
+        ) : error ? (
+          <p role="alert" className="mt-10 rounded-xl bg-[#fff0ec] px-4 py-3 text-sm text-[#a13e2b]">
+            {error}
+          </p>
+        ) : (
+          <div className="mt-10 space-y-12">
+            <section>
+              <div className="mb-5 flex items-center justify-between">
+                <h2 className="font-serif text-3xl">Upcoming bookings</h2>
+                <span className="text-sm text-[#7a7b75]">{upcoming.length}</span>
+              </div>
+              {upcoming.length ? (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {upcoming.map((booking) => (
+                    <BookingCard key={booking.id} booking={booking} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyBookings message="You do not have any upcoming bookings." />
+              )}
+            </section>
+            <section>
+              <div className="mb-5 flex items-center justify-between">
+                <h2 className="font-serif text-3xl">Booking history</h2>
+                <span className="text-sm text-[#7a7b75]">{history.length}</span>
+              </div>
+              {history.length ? (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {history.map((booking) => (
+                    <BookingCard key={booking.id} booking={booking} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyBookings message="Your completed or cancelled bookings will appear here." />
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+function EmptyBookings({ message }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-12 text-center text-sm text-[#7a7b75]">
+      {message}
+    </div>
+  );
+}
+
+export default CustomerBookings;

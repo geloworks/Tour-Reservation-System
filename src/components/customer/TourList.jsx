@@ -8,6 +8,7 @@ function TourList({
   onCategoryChange,
   savedTours,
   onToggleSaved,
+  onBook,
   onResetFilters,
 }) {
   return (
@@ -61,6 +62,7 @@ function TourList({
               tour={tour}
               isSaved={savedTours.includes(tour.id)}
               onToggleSaved={onToggleSaved}
+              onBook={onBook}
             />
           ))}
         </div>
