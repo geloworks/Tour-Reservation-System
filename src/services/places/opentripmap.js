@@ -98,25 +98,3 @@ export async function getPlaceDetails(xid) {
 
   return response.json();
 }
-
-export async function getNearbyPlaceDetails(places) {
-  const detailedPlaces = await Promise.allSettled(
-    places.map(async (place) => {
-      if (!place.xid) return place;
-      const details = await getPlaceDetails(place.xid);
-      return { ...place, ...details };
-    }),
-  );
-
-  return detailedPlaces.map((result, index) => {
-    if (result.status === "fulfilled") {
-      return result.value;
-    }
-
-    console.error(
-      `Unable to load details for OpenTripMap place ${places[index]?.xid || "unknown"}:`,
-      result.reason,
-    );
-    return places[index];
-  });
-}

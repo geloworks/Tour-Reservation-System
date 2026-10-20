@@ -6,7 +6,7 @@ import {
 } from "firebase/auth";
 import { useEffect, useState } from "react";
 import { deleteField, doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { auth, db } from "../firebase/firebase.js";
+import { auth, db } from "../services/firebase/firebase.js";
 
 const passwordRequirements =
   /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,}$/;

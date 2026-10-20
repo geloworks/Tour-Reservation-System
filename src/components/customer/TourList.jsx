@@ -1,4 +1,4 @@
-import Icon from "../Icon.jsx";
+import Icon from "../common/Icon.jsx";
 import TourCard from "./TourCard.jsx";
 
 function TourList({

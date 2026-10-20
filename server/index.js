@@ -1,0 +1,55 @@
+const path = require("path");
+const cors = require("cors");
+const dotenv = require("dotenv");
+const express = require("express");
+
+dotenv.config({ path: path.join(__dirname, ".env") });
+
+const { admin, db } = require("./config/firebase");
+const stripe = require("./config/stripe");
+const verifyFirebaseUser = require("./middleware/verifyFirebaseUser");
+const createPaymentRouter = require("./routes/payment");
+const createStripeWebhookRouter = require("./routes/stripeWebhook");
+
+const app = express();
+const port = process.env.PORT || 4242;
+const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
+
+const allowedOrigin = (origin, callback) => {
+  if (!origin || origin === frontendUrl) {
+    callback(null, true);
+    return;
+  }
+
+  try {
+    const requestUrl = new URL(origin);
+    const isLocalDevelopment =
+      process.env.NODE_ENV !== "production" &&
+      ["localhost", "127.0.0.1"].includes(requestUrl.hostname);
+    callback(null, isLocalDevelopment);
+  } catch (error) {
+    callback(error);
+  }
+};
+
+app.use(cors({ origin: allowedOrigin }));
+app.use(createStripeWebhookRouter({ admin, db, stripe }));
+app.use(express.json());
+app.use(
+  createPaymentRouter({
+    db,
+    stripe,
+    verifyFirebaseUser: verifyFirebaseUser(admin),
+  }),
+);
+
+app.get("/", (request, response) => {
+  response.json({
+    status: "ok",
+    message: "Stripe server is running.",
+  });
+});
+
+app.listen(port, () => {
+  console.log(`Stripe server running at http://localhost:${port}`);
+});

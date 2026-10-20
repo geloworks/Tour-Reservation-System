@@ -1,11 +1,5 @@
-import Icon from "../Icon.jsx";
-
-const peso = new Intl.NumberFormat("en-PH", {
-  style: "currency",
-  currency: "PHP",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+import Icon from "../common/Icon.jsx";
+import { peso } from "../../utils/formatters.js";
 
 function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
   return (
@@ -90,7 +84,7 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
         onClick={() => onViewDetails(tour)}
         className="mt-4 w-full rounded-full border border-[#315b47] px-5 py-3 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef2ed]"
       >
-        Explore the area
+        View details
       </button>
       <button
         type="button"

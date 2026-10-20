@@ -1,14 +1,8 @@
 import { useEffect, useState } from "react";
-import Icon from "../Icon.jsx";
+import Icon from "../common/Icon.jsx";
 import { Messages } from "../admin/AdminContent.jsx";
-import { getNearbyPlaces } from "../../services/opentripmap.js";
-
-const peso = new Intl.NumberFormat("en-PH", {
-  style: "currency",
-  currency: "PHP",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+import { getNearbyPlaces } from "../../services/places/opentripmap.js";
+import { peso } from "../../utils/formatters.js";
 
 function EmptyState({ children }) {
   return (

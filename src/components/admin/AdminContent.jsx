@@ -1,12 +1,6 @@
 import { useMemo, useState } from "react";
-import { searchWikimediaImages } from "../../services/wikimedia.js";
-
-const peso = new Intl.NumberFormat("en-PH", {
-  style: "currency",
-  currency: "PHP",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+import { searchWikimediaImages } from "../../services/media/wikimedia.js";
+import { peso } from "../../utils/formatters.js";
 export function AdminLoading() {
   return (
     <div className="rounded-2xl border border-[#e3e9e3] bg-white px-6 py-20 text-center text-sm text-[#7a8780]">
@@ -190,6 +184,7 @@ export function Tours({
       {showModal && (
         <Modal
           title={editingTour ? "Edit tour" : "Add tour"}
+          hideScrollbar
           onClose={() => {
             setShowModal(false);
             setEditingTour(null);
@@ -678,12 +673,14 @@ function isSameDay(first, second) {
   );
 }
 
-function Modal({ title, onClose, children }) {
+function Modal({ title, onClose, children, hideScrollbar = false }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section
         aria-modal="true"
-        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-[#fcfaf6] p-6 shadow-2xl"
+        className={`max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-[#fcfaf6] p-6 shadow-2xl ${
+          hideScrollbar ? "scrollbar-none [&::-webkit-scrollbar]:hidden" : ""
+        }`}
         role="dialog"
       >
         <div className="flex items-center justify-between">

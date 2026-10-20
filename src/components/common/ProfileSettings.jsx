@@ -8,9 +8,9 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import CloseIcon from "@mui/icons-material/Close";
-import { db } from "../firebase/firebase.js";
-import { recordActivity } from "../firebase/activity.js";
-import { getAuthActionSettings } from "../firebase/authActions.js";
+import { db } from "../../services/firebase/firebase.js";
+import { recordActivity } from "../../services/firebase/activity.js";
+import { getAuthActionSettings } from "../../services/firebase/authActions.js";
 
 function ProfileSettings({ user, onClose, embedded = false }) {
   const [name, setName] = useState(user.displayName || "");

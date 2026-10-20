@@ -1,19 +1,19 @@
 import { addDoc, collection, onSnapshot, serverTimestamp, updateDoc, doc } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import { useEffect, useState } from "react";
-import LogoutModal from "../components/LogoutModal.jsx";
-import ProfileSettings from "../components/ProfileSettings.jsx";
-import StaffHeader from "../components/staff/StaffHeader.jsx";
-import StaffSidebar from "../components/staff/StaffSidebar.jsx";
+import LogoutModal from "../../components/common/LogoutModal.jsx";
+import ProfileSettings from "../../components/common/ProfileSettings.jsx";
+import StaffHeader from "../../components/staff/StaffHeader.jsx";
+import StaffSidebar from "../../components/staff/StaffSidebar.jsx";
 import {
   StaffBookingRequests,
   StaffDashboard,
   StaffMessages,
   StaffPendingTours,
   StaffTourPackages,
-} from "../components/staff/StaffContent.jsx";
-import { auth, db } from "../firebase/firebase.js";
-import { recordActivity } from "../firebase/activity.js";
+} from "../../components/staff/StaffContent.jsx";
+import { auth, db } from "../../services/firebase/firebase.js";
+import { recordActivity } from "../../services/firebase/activity.js";
 
 const sections = [
   "Dashboard",

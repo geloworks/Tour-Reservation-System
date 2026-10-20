@@ -10,9 +10,9 @@ import {
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
-import AdminHeader from "../components/admin/AdminHeader.jsx";
-import AdminSidebar from "../components/admin/AdminSidebar.jsx";
-import ProfileSettings from "../components/ProfileSettings.jsx";
+import AdminHeader from "../../components/admin/AdminHeader.jsx";
+import AdminSidebar from "../../components/admin/AdminSidebar.jsx";
+import ProfileSettings from "../../components/common/ProfileSettings.jsx";
 import {
   AdminLoading,
   Bookings,
@@ -20,10 +20,10 @@ import {
   Sales,
   Tours,
   Users,
-} from "../components/admin/AdminContent.jsx";
-import LogoutModal from "../components/LogoutModal.jsx";
-import { auth, db } from "../firebase/firebase.js";
-import { recordActivity } from "../firebase/activity.js";
+} from "../../components/admin/AdminContent.jsx";
+import LogoutModal from "../../components/common/LogoutModal.jsx";
+import { auth, db } from "../../services/firebase/firebase.js";
+import { recordActivity } from "../../services/firebase/activity.js";
 
 const sections = ["Dashboard", "Tours", "Users", "Bookings", "Sales", "Settings"];
 

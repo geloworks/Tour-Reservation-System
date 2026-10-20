@@ -1,0 +1,189 @@
+# Tour Booking System Architecture
+
+## Overview
+
+The application is a React/Vite client backed by Firebase Authentication and
+Firestore. A separate Express service handles privileged Stripe operations.
+Firebase Cloud Functions are not part of this deployment design.
+
+```mermaid
+flowchart LR
+    Browser[Customer, staff, admin browser]
+    React[React + Vite]
+    Auth[Firebase Authentication]
+    Firestore[(Cloud Firestore)]
+    Express[Express payment server]
+    Stripe[Stripe]
+
+    Browser --> React
+    React <--> Auth
+    React <--> Firestore
+    React -->|Firebase ID token + tour/guest details| Express
+    Express -->|Verify token and read tour price| Auth
+    Express -->|Read package and create paid booking| Firestore
+    Express -->|Create PaymentIntent| Stripe
+    Stripe -->|PaymentIntent client secret| React
+    Stripe -->|Signed payment_intent.succeeded event| Express
+```
+
+## Repository layout
+
+```text
+src/
+  app/                 Application shell and manual route selection
+  pages/
+    customer/          Customer tours, bookings, and payment
+    admin/             Admin page
+    staff/             Staff page
+    AuthAction.jsx     Firebase email/action route
+  components/
+    common/            Shared UI
+    admin/             Admin UI
+    customer/          Customer UI
+    staff/             Staff UI
+  services/
+    firebase/          Firebase client, config, auth/activity helpers
+    places/            OpenTripMap client
+    media/             Wikimedia Commons client
+  utils/               Shared formatting/validation helpers
+  assets/              Bundled images
+server/
+  config/              Firebase Admin and Stripe SDK initialization
+  middleware/          Firebase ID-token verification
+  routes/              PaymentIntent and webhook routes
+  index.js             Express app setup and listener
+```
+
+## Responsibilities and trust boundaries
+
+### React client
+
+- Renders customer, staff, and admin pages.
+- Uses Firebase client SDK for authentication and Firestore operations allowed
+  by Firestore Security Rules.
+- Stores the in-progress booking draft in `sessionStorage`. The draft is
+  temporary UI state and is not trusted for the final price or payment status.
+- Uses Stripe Elements to collect payment details directly through Stripe.
+- Sends the Firebase ID token to the Express service for payment setup.
+
+### Express service
+
+- Verifies Firebase ID tokens with Firebase Admin.
+- Reads tour price and details from Firestore; it does not trust a client amount.
+- Creates Stripe PaymentIntents and returns the client secret to the customer.
+- Validates Stripe webhook signatures using `STRIPE_WEBHOOK_SECRET`.
+- Creates a Firestore booking only after a verified
+  `payment_intent.succeeded` event.
+- Uses the PaymentIntent ID as the Firestore booking document ID and a
+  transaction to make webhook retries idempotent.
+
+### Firebase
+
+- Authentication identifies customers and staff/admin users.
+- Firestore stores users, tour packages, reviews, and bookings.
+- The server uses a Firebase service-account credential. This credential has
+  privileged access and must remain server-side.
+- Spark Firebase hosting remains usable for Auth and Firestore; the Express
+  server is hosted separately.
+
+### Stripe
+
+- The browser uses the publishable key (`pk_test_...`) with Stripe.js.
+- The Express server uses the secret key (`sk_test_...`) to create
+  PaymentIntents.
+- Stripe CLI forwards webhook events to the local server during development.
+- The webhook signing key (`whsec_...`) verifies that requests originate from
+  Stripe.
+
+## Embedded payment flow
+
+```mermaid
+sequenceDiagram
+    actor Customer
+    participant React as React payment page
+    participant Auth as Firebase Auth
+    participant API as Express API
+    participant DB as Firestore
+    participant Stripe
+
+    Customer->>React: Select tour and guest count
+    React->>Auth: Get Firebase ID token
+    React->>API: POST /api/create-payment-intent
+    API->>Auth: Verify ID token
+    API->>DB: Read authoritative tour price
+    API->>Stripe: Create PaymentIntent
+    Stripe-->>API: Return client secret
+    API-->>React: Return client secret
+    React->>Stripe: Render Payment Element and confirm
+    Stripe->>API: payment_intent.succeeded webhook
+    API->>Stripe: Verify webhook signature
+    API->>DB: Create paid booking idempotently
+    React->>DB: Observe customer booking collection
+```
+
+## API endpoints
+
+| Method | Path | Responsibility |
+| --- | --- | --- |
+| `GET` | `/` | Server health check |
+| `POST` | `/api/create-payment-intent` | Verify user, load price, create PaymentIntent |
+| `POST` | `/api/stripe-webhook` | Verify Stripe event and create paid booking |
+
+## Local development
+
+Run the frontend from the repository root:
+
+```powershell
+npm run dev
+```
+
+Run the API in another terminal:
+
+```powershell
+cd server
+npm start
+```
+
+For webhook testing:
+
+```powershell
+stripe listen --events payment_intent.succeeded --forward-to localhost:4242/api/stripe-webhook
+```
+
+Put the CLI-generated signing secret into `server/.env` and restart the API.
+Keep the Stripe CLI process running for as long as local webhook testing is
+needed.
+
+## Environment and secrets
+
+Frontend `.env.local` contains browser-safe settings:
+
+```env
+VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...
+VITE_STRIPE_SERVER_URL=http://localhost:4242
+```
+
+Server `server/.env` contains server-only credentials:
+
+```env
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+FIREBASE_SERVICE_ACCOUNT_PATH=C:\private\path\service-account.json
+FRONTEND_URL=http://localhost:5173
+PORT=4242
+```
+
+Never commit environment files or the Firebase service-account JSON. For
+production, store credentials in the server host's environment/secrets system;
+the local Windows file path is not valid on a hosted server.
+
+## Deployment
+
+Deploy the Vite frontend and Express server separately. Set the frontend's
+`VITE_STRIPE_SERVER_URL` and the server's `FRONTEND_URL` to their deployed
+origins. Configure a Stripe HTTPS webhook endpoint at
+`/api/stripe-webhook` and store its signing secret on the server host.
+
+Payment status and booking approval are distinct: a verified payment is stored
+as `paymentStatus: "Paid"`, while booking `status` remains `"Pending"` for staff
+review.

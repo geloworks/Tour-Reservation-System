@@ -6,16 +6,10 @@ import {
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { useEffect, useMemo, useState } from "react";
-import Footer from "../components/customer/Footer.jsx";
-import Navbar from "../components/customer/Navbar.jsx";
-import { auth, db } from "../firebase/firebase.js";
-
-const peso = new Intl.NumberFormat("en-PH", {
-  style: "currency",
-  currency: "PHP",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+import Footer from "../../components/customer/Footer.jsx";
+import Navbar from "../../components/customer/Navbar.jsx";
+import { auth, db } from "../../services/firebase/firebase.js";
+import { peso } from "../../utils/formatters.js";
 
 function bookingDate(booking) {
   return booking.createdAt?.toDate?.() || new Date(booking.createdAt || 0);
@@ -66,6 +60,11 @@ function BookingCard({ booking }) {
         <span className="font-semibold text-[#20231f]">
           {peso.format(Number(booking.amount || 0))}
         </span>
+        {booking.paymentStatus && (
+          <span className="font-medium text-[#315b47]">
+            Payment: {booking.paymentStatus}
+          </span>
+        )}
         <span>Booked {bookingDate(booking).toLocaleDateString("en-PH")}</span>
       </div>
       {booking.notes && (
@@ -81,8 +80,17 @@ function CustomerBookings() {
   const [user, setUser] = useState(undefined);
   const [bookings, setBookings] = useState([]);
   const [error, setError] = useState("");
+  const [paymentReturn] = useState(
+    () => new URLSearchParams(window.location.search).get("payment") === "success",
+  );
 
-  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  useEffect(() => {
+    if (paymentReturn) {
+      sessionStorage.removeItem("pendingBooking");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    return onAuthStateChanged(auth, setUser);
+  }, [paymentReturn]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -136,6 +144,11 @@ function CustomerBookings() {
           Keep track of upcoming trips and revisit the places you have already
           booked.
         </p>
+        {paymentReturn && (
+          <p role="status" className="mt-6 rounded-xl bg-[#e8f2e8] px-4 py-3 text-sm text-[#315b47]">
+            Payment completed. Your booking is being confirmed and should appear here shortly.
+          </p>
+        )}
 
         {user === undefined ? (
           <div className="mt-10 rounded-2xl border border-[#e3e9e3] bg-white px-6 py-14 text-center text-sm text-[#7a8780]">

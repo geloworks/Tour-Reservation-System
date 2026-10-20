@@ -1,16 +1,104 @@
-# React + Vite
+# Tour Booking System
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A React and Vite tour-booking application with Firebase Authentication and
+Firestore, plus an Express server for Stripe payments.
 
-Currently, two official plugins are available:
+## Project layout
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `src/app/` contains the application shell and manual route selection.
+- `src/pages/` contains customer, admin, staff, and authentication pages grouped
+  by audience.
+- `src/components/common/` contains shared UI; `admin/`, `customer/`, and
+  `staff/` contain role-specific components.
+- `src/services/firebase/` initializes the browser Firebase SDK and contains
+  auth/activity helpers.
+- `src/services/` contains browser-side integrations such as OpenTripMap and
+  Wikimedia Commons.
+- `server/` contains the Express API. It verifies Firebase ID tokens, reads
+  package prices from Firestore, creates Stripe PaymentIntents, and processes
+  Stripe payment webhooks.
+- `ARCHITECTURE.md` documents the system structure and payment data flow.
 
-## React Compiler
+## Requirements
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Node.js 20 or later
+- npm
+- A Firebase project configured for Authentication and Firestore
+- Stripe test-mode API keys for local payment testing
+- A Firebase service-account JSON file for the local Express server
+- Stripe CLI for local webhook forwarding
 
-## Expanding the Oxlint configuration
+## Environment configuration
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Copy `.env.example` to `.env.local` in the project root and provide the
+frontend values:
+
+```env
+VITE_OPENTRIPMAP_API_KEY=
+VITE_STRIPE_PUBLISHABLE_KEY=
+VITE_STRIPE_SERVER_URL=http://localhost:4242
+```
+
+Create `server/.env` for server-only values:
+
+```env
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+FIREBASE_SERVICE_ACCOUNT_PATH=
+FRONTEND_URL=http://localhost:5173
+PORT=4242
+```
+
+Never put Stripe secret keys or Firebase service-account credentials in the
+frontend, commit them, or share them. Keep the service-account JSON outside the
+repository. `.env.local` and `server/.env` are ignored by Git.
+
+## Local development
+
+Install frontend dependencies from the repository root:
+
+```powershell
+npm install
+npm run dev
+```
+
+In a separate terminal, install and start the Express server:
+
+```powershell
+cd server
+npm install
+npm start
+```
+
+For Stripe webhook testing, authenticate the Stripe CLI and forward successful
+PaymentIntent events to the local server:
+
+```powershell
+stripe login
+stripe listen --events payment_intent.succeeded --forward-to localhost:4242/api/stripe-webhook
+```
+
+Copy the signing secret printed by the CLI into `STRIPE_WEBHOOK_SECRET` in
+`server/.env`, restart the server, and keep the CLI forwarding process running.
+
+Use Stripe's documented test card numbers while in test mode. A successful
+payment is written to Firestore by the verified webhook, not by trusting a
+browser redirect.
+
+## Validation
+
+```powershell
+npm run lint
+npm run build
+cd server
+npm run lint
+```
+
+The frontend uses Oxlint. The Express server has its own Oxlint script.
+
+## Deployment
+
+Deploy the Vite frontend and Express server separately. Configure the
+production frontend URL and secrets through the server host's environment
+settings, and register its HTTPS webhook URL in Stripe. Firebase Authentication
+and Firestore remain the application's data backend.

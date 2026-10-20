@@ -1,0 +1,554 @@
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import { useEffect, useState } from "react";
+import AllTrips from "../../components/customer/AllTrips.jsx";
+import Footer from "../../components/customer/Footer.jsx";
+import Hero from "../../components/customer/Hero.jsx";
+import HowItWorks from "../../components/customer/HowItWorks.jsx";
+import Icon from "../../components/common/Icon.jsx";
+import Navbar from "../../components/customer/Navbar.jsx";
+import StorySection from "../../components/customer/StorySection.jsx";
+import TourGallery from "../../components/customer/TourGallery.jsx";
+import TourList from "../../components/customer/TourList.jsx";
+import { auth, db } from "../../services/firebase/firebase.js";
+import { peso } from "../../utils/formatters.js";
+import {
+  getNearbyPlaces,
+  getPlaceDetails,
+  searchPlacesByName,
+} from "../../services/places/opentripmap.js";
+
+function reviewDate(review) {
+  return review.createdAt?.toDate?.() || new Date(review.createdAt || 0);
+}
+
+function Customer() {
+  const isTripsPage = window.location.pathname === "/trips";
+  const tourPathMatch = window.location.pathname.match(/^\/tour\/([^/]+)$/);
+  const isTourPage = Boolean(tourPathMatch);
+  const tourId = tourPathMatch?.[1] || "";
+  const [savedTours, setSavedTours] = useState([]);
+  const [firestoreTours, setFirestoreTours] = useState([]);
+  const [isLoadingTours, setIsLoadingTours] = useState(true);
+  const [user, setUser] = useState(null);
+  const [bookingTour, setBookingTour] = useState(null);
+  const [bookingError, setBookingError] = useState("");
+  const [detailsTour, setDetailsTour] = useState(null);
+  const [tourReviews, setTourReviews] = useState([]);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [placeDetails, setPlaceDetails] = useState(null);
+  const [isLoadingPlaceDetails, setIsLoadingPlaceDetails] = useState(false);
+  const [placeDetailsError, setPlaceDetailsError] = useState("");
+
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(db, "tourPackages"),
+      (snapshot) => {
+        setFirestoreTours(
+          snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          })),
+        );
+        setIsLoadingTours(false);
+      },
+      (error) => {
+        console.error("Unable to load customer tours:", error);
+        setFirestoreTours([]);
+        setIsLoadingTours(false);
+      },
+    );
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
+
+  useEffect(() => {
+    if (!detailsTour?.id) {
+      setTourReviews([]);
+      setIsLoadingReviews(false);
+      setReviewError("");
+      return undefined;
+    }
+
+    setIsLoadingReviews(true);
+    setReviewError("");
+    const reviewsQuery = query(
+      collection(db, "reviews"),
+      where("tourId", "==", detailsTour.id),
+    );
+    return onSnapshot(
+      reviewsQuery,
+      (snapshot) => {
+        const reviews = snapshot.docs
+          .map((item) => ({ id: item.id, ...item.data() }))
+          .filter((review) => Number(review.rating) >= 1 && Number(review.rating) <= 5)
+          .sort((first, second) => reviewDate(second) - reviewDate(first));
+        setTourReviews(reviews);
+        setIsLoadingReviews(false);
+      },
+      (error) => {
+        console.error("Unable to load tour reviews:", error);
+        setTourReviews([]);
+        setIsLoadingReviews(false);
+        setReviewError("Reviews are unavailable right now.");
+      },
+    );
+  }, [detailsTour?.id]);
+
+  useEffect(() => {
+    if (!isTourPage || isLoadingTours) return;
+    const tour = firestoreTours.find((item) => item.id === tourId);
+    setDetailsTour(tour || null);
+  }, [isTourPage, isLoadingTours, tourId, firestoreTours]);
+
+  useEffect(() => {
+    if (!detailsTour?.place && !detailsTour?.name) {
+      setPlaceDetails(null);
+      return undefined;
+    }
+
+    let isCurrent = true;
+    setIsLoadingPlaceDetails(true);
+    setPlaceDetailsError("");
+    setPlaceDetails(null);
+
+    const storedLatitude = Number(detailsTour.latitude);
+    const storedLongitude = Number(detailsTour.longitude);
+    const hasStoredCoordinates =
+      Number.isFinite(storedLatitude) && Number.isFinite(storedLongitude);
+
+    searchPlacesByName(detailsTour.place || detailsTour.name)
+      .then(async (places) => {
+        const namedPlace = places.find((item) => item.xid);
+        if (namedPlace?.xid) {
+          return getPlaceDetails(namedPlace.xid);
+        }
+        const searchedPoint = places.find(
+          (item) => Number.isFinite(Number(item.point?.lat)) && Number.isFinite(Number(item.point?.lon)),
+        )?.point;
+        const latitude = hasStoredCoordinates ? storedLatitude : Number(searchedPoint?.lat);
+        const longitude = hasStoredCoordinates ? storedLongitude : Number(searchedPoint?.lon);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          throw new Error("OpenTripMap did not return coordinates for this place.");
+        }
+        const nearbyPlaces = await getNearbyPlaces({
+          latitude,
+          longitude,
+          radius: 5000,
+          limit: 10,
+        });
+        const nearbyPlace = nearbyPlaces.find((item) => item.xid);
+        if (!nearbyPlace?.xid) {
+          throw new Error("OpenTripMap did not return a details ID for this place.");
+        }
+        return getPlaceDetails(nearbyPlace.xid);
+      })
+      .then((details) => {
+        if (isCurrent) setPlaceDetails(details);
+      })
+      .catch((error) => {
+        console.error("Unable to load API details for tour place:", error);
+        if (isCurrent) setPlaceDetailsError("Place information is unavailable right now.");
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingPlaceDetails(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [
+    detailsTour?.place,
+    detailsTour?.name,
+    detailsTour?.latitude,
+    detailsTour?.longitude,
+  ]);
+
+  function handleViewDetails(tour) {
+    window.location.href = `/tour/${tour.id}`;
+  }
+
+  function toggleSaved(id) {
+    setSavedTours((current) =>
+      current.includes(id)
+        ? current.filter((tourId) => tourId !== id)
+        : [...current, id],
+    );
+  }
+
+  function handleBook(tour) {
+    setBookingError("");
+    if (!user) {
+      window.dispatchEvent(
+        new CustomEvent("open-auth", { detail: { mode: "login" } }),
+      );
+      return;
+    }
+    setBookingTour(tour);
+  }
+
+  async function handleBookingSubmit(event) {
+    event.preventDefault();
+    if (!bookingTour || !user) return;
+    setBookingError("");
+    const form = new FormData(event.currentTarget);
+    const guests = Number(form.get("guests"));
+    const amount = Number(bookingTour.price || 0) * guests;
+    if (!Number.isInteger(guests) || guests < 1 || guests > 20) {
+      setBookingError("Choose between 1 and 20 guests.");
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(
+        "pendingBooking",
+        JSON.stringify({
+          draftId: crypto.randomUUID(),
+          userId: user.uid,
+          customerName: user.displayName || user.email || "Customer",
+          customerEmail: user.email || "",
+          tourId: bookingTour.id,
+          packageId: bookingTour.id,
+          tourName: bookingTour.name,
+          place: bookingTour.place || "",
+          tourDate: bookingTour.date || "",
+          guests,
+          amount,
+          notes: String(form.get("notes") || "").trim(),
+        }),
+      );
+      setBookingTour(null);
+      window.location.href = "/payment";
+    } catch (error) {
+      console.error("Unable to save booking payment draft:", error);
+      setBookingError("We could not prepare your payment. Please try again.");
+    }
+  }
+
+  const reviewAverage = tourReviews.length
+    ? tourReviews.reduce((total, review) => total + Number(review.rating), 0) / tourReviews.length
+    : Number(detailsTour?.rating);
+  const apiPlaceRating = Number(placeDetails?.rate ?? placeDetails?.rating);
+
+  return (
+    <div className="min-h-screen overflow-hidden bg-[#fcfaf6] text-[#20231f]">
+      <Navbar />
+      <main>
+        {isTourPage ? (
+          !isLoadingTours && !detailsTour ? (
+            <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8 lg:px-14">
+              <p className="rounded-xl bg-[#fff0ec] px-4 py-3 text-sm text-[#a13e2b]">
+                This tour could not be found.
+              </p>
+            </div>
+          ) : null
+        ) : isTripsPage ? (
+          <AllTrips
+            tours={firestoreTours}
+            isLoading={isLoadingTours}
+            savedTours={savedTours}
+            onToggleSaved={toggleSaved}
+            onBook={handleBook}
+            onViewDetails={handleViewDetails}
+          />
+        ) : (
+          <>
+            <Hero />
+            <TourList
+              tours={firestoreTours}
+              isLoading={isLoadingTours}
+              savedTours={savedTours}
+              onToggleSaved={toggleSaved}
+              onBook={handleBook}
+              onViewDetails={handleViewDetails}
+            />
+            <HowItWorks />
+            <StorySection />
+          </>
+        )}
+      </main>
+      {detailsTour && (
+        <div className={isTourPage
+          ? "mx-auto max-w-6xl px-5 pb-24 pt-5 sm:px-8 sm:pt-7 lg:px-14"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/45 px-5 py-8"}>
+          {isTourPage && (
+            <a
+              href="/trips"
+              className="mb-5 inline-flex items-center gap-2 text-xs font-semibold text-[#596b58] transition hover:text-[#315b47]"
+            >
+              <Icon name="arrowRight" size={15} className="rotate-180" />
+              Back to trips
+            </a>
+          )}
+          <section
+            role={isTourPage ? undefined : "dialog"}
+            aria-modal={isTourPage ? undefined : "true"}
+            aria-labelledby="tour-details-title"
+            className={isTourPage
+              ? "w-full"
+              : "max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"}
+          >
+            {isTourPage && (
+              <div className="overflow-hidden rounded-[2rem] bg-white p-2 shadow-[0_20px_70px_rgba(49,91,71,0.12)] sm:p-3">
+                <TourGallery tour={detailsTour} />
+              </div>
+            )}
+            <div className="mt-8 flex items-start justify-between gap-4 px-1 sm:mt-10 lg:px-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
+                  Tour details
+                </p>
+                <h2 id="tour-details-title" className="mt-2 max-w-3xl font-serif text-4xl leading-[0.98] tracking-[-1.5px] sm:text-6xl">
+                  {detailsTour.name}
+                </h2>
+                <p className="mt-3 flex items-center gap-1.5 text-sm text-[#7a7b75]">
+                  <Icon name="pin" size={16} className="text-[#71866f]" />
+                  {detailsTour.place}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close tour details"
+                onClick={() => {
+                  if (isTourPage) {
+                    window.location.href = "/trips";
+                  } else {
+                    setDetailsTour(null);
+                  }
+                }}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#e3e9e3] text-2xl leading-none text-[#686b64] transition hover:border-[#315b47] hover:text-[#315b47]"
+              >
+                ×
+              </button>
+            </div>
+            {isTourPage && (
+              <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[#dfe7df] py-5 px-1 text-sm text-[#7a7b75] lg:px-2">
+                <span>{detailsTour.days || 1} {(detailsTour.days || 1) === 1 ? "day" : "days"}</span>
+                <span className="font-semibold text-[#20231f]">{peso.format(Number(detailsTour.price || 0))} <span className="font-normal text-[#7a7b75]">/ person</span></span>
+                {Number.isFinite(reviewAverage) && <span className="text-[#8a6838]">★ {reviewAverage.toFixed(1)} rating</span>}
+              </div>
+            )}
+            <div className={isTourPage
+              ? "mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)] lg:items-start"
+              : "mt-7 border-t border-[#e4e2db] pt-6"}>
+              <div className={isTourPage ? "space-y-8" : ""}>
+              {detailsTour.itineraries?.length > 0 && (
+                <section className={isTourPage ? "rounded-3xl border border-[#e3e9e3] bg-white p-6 shadow-sm sm:p-8" : "mb-7"}>
+                  <h3 className="font-serif text-2xl">Your itinerary</h3>
+                  {isTourPage && <p className="mt-2 text-sm text-[#7a7b75]">A thoughtful route through the places that make this trip special.</p>}
+                  <ol className="mt-4 space-y-3">
+                    {detailsTour.itineraries.map((stop, index) => (
+                      <li key={`${stop.landmark}-${index}`} className="flex items-start justify-between gap-4 border-b border-[#e4e2db] pb-3 text-sm">
+                        <span><span className="mr-2 text-xs font-semibold text-[#71866f]">{String(index + 1).padStart(2, "0")}</span>{stop.landmark}</span>
+                        <span className="shrink-0 text-xs text-[#7a7b75]">
+                          {[stop.hours ? `${stop.hours}h` : "", stop.minutes ? `${stop.minutes}m` : ""].filter(Boolean).join(" ")}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
+              <section className="mb-7 rounded-xl border border-[#e4e2db] bg-white p-5">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <h3 className="font-serif text-2xl">Ratings & reviews</h3>
+                    <p className="mt-1 text-sm text-[#7a7b75]">
+                      See what other travelers thought about this trip.
+                    </p>
+                  </div>
+                  {Number.isFinite(reviewAverage) && (
+                    <div className="text-left sm:text-right">
+                      <p className="text-xl font-semibold text-[#8a6838]">
+                        {reviewAverage.toFixed(1)} <span aria-hidden="true">★</span>
+                      </p>
+                      <p className="text-xs text-[#7a7b75]">
+                        {tourReviews.length || detailsTour.reviewCount || 0}{" "}
+                        {(tourReviews.length || detailsTour.reviewCount || 0) === 1 ? "review" : "reviews"}
+                      </p>
+                    </div>
+                  )}
+                  <div className="text-left sm:text-right">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8a6838]">
+                      Place rating
+                    </p>
+                    {isLoadingPlaceDetails ? (
+                      <p className="mt-1 text-sm text-[#7a7b75]" role="status">Loading...</p>
+                    ) : Number.isFinite(apiPlaceRating) ? (
+                      <p className="mt-1 text-xl font-semibold text-[#315b47]">
+                        {apiPlaceRating.toFixed(1)} <span className="text-[#c49555]">★</span>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-[#7a7b75]">Not available</p>
+                    )}
+                  </div>
+                </div>
+                {!isLoadingPlaceDetails && placeDetailsError && (
+                  <p className="mt-4 rounded-lg bg-[#fff0ec] px-3 py-2 text-sm text-[#a13e2b]">
+                    {placeDetailsError}
+                  </p>
+                )}
+                {isLoadingReviews && (
+                  <p className="mt-4 text-sm text-[#7a7b75]" role="status">
+                    Loading reviews...
+                  </p>
+                )}
+                {!isLoadingReviews && reviewError && (
+                  <p className="mt-4 rounded-lg bg-[#fff0ec] px-3 py-2 text-sm text-[#a13e2b]">
+                    {reviewError}
+                  </p>
+                )}
+                {!isLoadingReviews && !reviewError && !tourReviews.length && (
+                  <p className="mt-4 text-sm text-[#7a7b75]">
+                    No customer reviews have been posted for this trip yet.
+                  </p>
+                )}
+                {!isLoadingReviews && tourReviews.length > 0 && (
+                  <div className="mt-4 space-y-4">
+                    {tourReviews.map((review) => (
+                      <article key={review.id} className="border-t border-[#edf0eb] pt-4 first:border-t-0 first:pt-0">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-sm font-semibold">
+                            {review.customerName || review.userName || "Traveler"}
+                          </p>
+                          <p className="text-sm tracking-wide text-[#c49555]" aria-label={`${review.rating} out of 5 stars`}>
+                            {"★".repeat(Number(review.rating))}
+                          </p>
+                        </div>
+                        {review.comment && (
+                          <p className="mt-2 text-sm leading-6 text-[#686b64]">
+                            {review.comment}
+                          </p>
+                        )}
+                        {reviewDate(review) && (
+                          <p className="mt-2 text-xs text-[#9a9b93]">
+                            {reviewDate(review).toLocaleDateString("en-PH", {
+                              year: "numeric",
+                              month: "long",
+                              day: "numeric",
+                            })}
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+              </div>
+              {isTourPage && (
+                <aside className="sticky top-6 rounded-3xl bg-[#315b47] p-6 text-white shadow-[0_18px_45px_rgba(49,91,71,0.2)] sm:p-7">
+                  <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#cfe0cf]">Ready to go?</p>
+                  <h3 className="mt-3 font-serif text-3xl leading-tight">Make this trip yours.</h3>
+                  <p className="mt-3 text-sm leading-6 text-[#dce9dc]">Reserve your spot and start planning your next memorable escape.</p>
+                  <div className="mt-6 border-t border-white/20 pt-5">
+                    <p className="text-xs text-[#cfe0cf]">From</p>
+                    <p className="mt-1 text-2xl font-semibold">{peso.format(Number(detailsTour.price || 0))}<span className="ml-1 text-sm font-normal text-[#cfe0cf]">/ person</span></p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailsTour(null);
+                      handleBook(detailsTour);
+                    }}
+                    className="mt-6 w-full rounded-full bg-white px-5 py-3.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef4ed]"
+                  >
+                    Book this trip
+                  </button>
+                </aside>
+              )}
+            </div>
+            {!isTourPage && <button
+              type="button"
+              onClick={() => {
+                setDetailsTour(null);
+                handleBook(detailsTour);
+              }}
+              className="mt-7 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
+            >
+              Book this trip
+            </button>}
+          </section>
+        </div>
+      )}
+      <Footer />
+      {bookingTour && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/45 px-5 py-8">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="booking-title"
+            className="w-full max-w-lg rounded-2xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
+                  Book your trip
+                </p>
+                <h2 id="booking-title" className="mt-2 font-serif text-3xl">
+                  {bookingTour.name}
+                </h2>
+                <p className="mt-2 text-sm text-[#7a7b75]">
+                  {bookingTour.place} · {bookingTour.date || "Date to be confirmed"}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close booking form"
+                onClick={() => setBookingTour(null)}
+                className="text-2xl leading-none text-[#686b64]"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleBookingSubmit} className="mt-7 space-y-5">
+              <label className="block text-sm font-medium">
+                Number of guests
+                <input
+                  name="guests"
+                  type="number"
+                  min="1"
+                  max="20"
+                  defaultValue="1"
+                  required
+                  className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#66816c]"
+                />
+              </label>
+              <label className="block text-sm font-medium">
+                Notes (optional)
+                <textarea
+                  name="notes"
+                  rows="3"
+                  placeholder="Anything we should know?"
+                  className="mt-2 w-full resize-none rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#66816c]"
+                />
+              </label>
+              <div className="flex items-center justify-between border-t border-[#e4e2db] pt-5">
+                <span className="text-sm text-[#7a7b75]">
+                  Price:{" "}
+                  <strong className="text-base text-[#20231f]">
+                    {peso.format(Number(bookingTour.price || 0))}
+                  </strong>{" "}
+                  / guest
+                </span>
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Continue to payment
+                </button>
+              </div>
+              {bookingError && (
+                <p role="alert" className="text-sm text-[#a13e2b]">
+                  {bookingError}
+                </p>
+              )}
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default Customer;

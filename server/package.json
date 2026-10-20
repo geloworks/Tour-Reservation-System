@@ -1,0 +1,21 @@
+{
+  "name": "tour-booking-stripe-server",
+  "private": true,
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "lint": "oxlint"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "firebase-admin": "^13.2.0",
+    "stripe": "^23.0.0"
+  },
+  "devDependencies": {
+    "oxlint": "^1.81.0"
+  }
+}

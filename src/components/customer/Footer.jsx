@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import logo from "../../assets/logo.jpg";
-import { db } from "../../firebase/firebase.js";
+import { db } from "../../services/firebase/firebase.js";
 
 function Footer() {
   const [isContactOpen, setIsContactOpen] = useState(false);

@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { auth } from "../../firebase/firebase.js";
+import { auth } from "../../services/firebase/firebase.js";
 import AuthModal from "./AuthModal.jsx";
-import Icon from "../Icon.jsx";
-import LogoutModal from "../LogoutModal.jsx";
-import ProfileSettings from "../ProfileSettings.jsx";
+import Icon from "../common/Icon.jsx";
+import LogoutModal from "../common/LogoutModal.jsx";
+import ProfileSettings from "../common/ProfileSettings.jsx";
 import logo from "../../assets/logo.jpg";
-import { recordActivity } from "../../firebase/activity.js";
+import { recordActivity } from "../../services/firebase/activity.js";
 
 function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -67,18 +67,6 @@ function Navbar() {
             elsewhere
           </span>
         </a>
-
-        <nav className="hidden items-center gap-9 text-[13px] font-medium text-[#565a53] md:flex">
-          <a href="/#experiences" className="transition hover:text-[#315b47]">
-            Find a trip
-          </a>
-          <a href="/#how-it-works" className="transition hover:text-[#315b47]">
-            How it works
-          </a>
-          <a href="/#our-story" className="transition hover:text-[#315b47]">
-            Our story
-          </a>
-        </nav>
 
         <div className="hidden items-center gap-6 md:flex">
           {user ? (
@@ -145,15 +133,6 @@ function Navbar() {
       </div>
       {mobileMenuOpen && (
         <nav className="absolute left-0 right-0 top-full flex flex-col gap-5 border-b border-[#eae7e0] bg-[#fcfaf6] px-6 py-6 text-sm font-medium shadow-lg md:hidden">
-          <a href="/#experiences" onClick={closeMenu}>
-            Find a trip
-          </a>
-          <a href="/#how-it-works" onClick={closeMenu}>
-            How it works
-          </a>
-          <a href="/#our-story" onClick={closeMenu}>
-            Our story
-          </a>
           {user ? (
             <>
               <a href="/bookings" onClick={closeMenu}>

@@ -1,7 +1,8 @@
-import Customer from "./pages/Customer.jsx";
-import CustomerBookings from "./pages/CustomerBookings.jsx";
-import Admin from "./pages/Admin.jsx";
-import Staff from "./pages/Staff.jsx";
+import Customer from "./pages/customer/CustomerPage.jsx";
+import CustomerBookings from "./pages/customer/CustomerBookingsPage.jsx";
+import Payment from "./pages/customer/PaymentPage.jsx";
+import Admin from "./pages/admin/AdminPage.jsx";
+import Staff from "./pages/staff/StaffPage.jsx";
 import AuthAction from "./pages/AuthAction.jsx";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import {
@@ -13,7 +14,7 @@ import {
   where,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
-import { auth, db } from "./firebase/firebase.js";
+import { auth, db } from "./services/firebase/firebase.js";
 
 function App() {
   const [user, setUser] = useState(undefined);
@@ -163,6 +164,8 @@ function App() {
 
   const page = currentPath.startsWith("/auth/action") ? (
     <AuthAction />
+  ) : currentPath.startsWith("/payment") ? (
+    <Payment user={user} />
   ) : currentPath.startsWith("/bookings") ? (
     <CustomerBookings />
   ) : currentPath.startsWith("/staff") ? (

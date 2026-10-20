@@ -1,4 +1,4 @@
-import { auth } from "../../firebase/firebase.js";
+import { auth } from "../../services/firebase/firebase.js";
 import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";

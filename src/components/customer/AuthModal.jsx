@@ -10,9 +10,9 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { auth, db } from "../../firebase/firebase.js";
-import { recordActivity } from "../../firebase/activity.js";
-import { getAuthActionSettings } from "../../firebase/authActions.js";
+import { auth, db } from "../../services/firebase/firebase.js";
+import { recordActivity } from "../../services/firebase/activity.js";
+import { getAuthActionSettings } from "../../services/firebase/authActions.js";
 import CloseIcon from "@mui/icons-material/Close";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
