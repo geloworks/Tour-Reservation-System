@@ -123,6 +123,7 @@ export function StaffTourPackages({ destinations, packages, onCreatePackage }) {
                   <th className="px-5 py-3">Duration</th>
                   <th className="px-5 py-3">Price</th>
                   <th className="px-5 py-3">Stops</th>
+                  <th className="px-5 py-3">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -136,6 +137,7 @@ export function StaffTourPackages({ destinations, packages, onCreatePackage }) {
                     <td className="px-5 py-4">{tourPackage.days} days</td>
                     <td className="px-5 py-4 font-semibold">{peso.format(Number(tourPackage.price || 0))}</td>
                     <td className="px-5 py-4">{tourPackage.itineraries?.length || 0}</td>
+                    <td className="px-5 py-4">{tourPackage.status || "Active"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -212,6 +214,7 @@ function PackageModal({ destination, onClose, onSave }) {
     const price = Number(form.get("price"));
     const date = String(form.get("date") || "");
     const days = Number(form.get("days"));
+    const capacity = Number(form.get("capacity"));
 
     if (!name) {
       setError("Enter a package name.");
@@ -227,6 +230,10 @@ function PackageModal({ destination, onClose, onSave }) {
     }
     if (!Number.isInteger(days) || days < 1) {
       setError("Package duration must be a whole number of at least one day.");
+      return;
+    }
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 500) {
+      setError("Package capacity must be a whole number between 1 and 500.");
       return;
     }
     if (itineraries.some((item) => !item.landmark.trim())) {
@@ -260,6 +267,7 @@ function PackageModal({ destination, onClose, onSave }) {
         price,
         date,
         days,
+        capacity,
         itineraries: itineraries.map((item) => ({
           landmark: item.landmark.trim(),
           hours: Number(item.hours || 0),
@@ -309,6 +317,10 @@ function PackageModal({ destination, onClose, onSave }) {
             <label className="text-xs font-semibold text-[#59675e]">
               Days
               <input name="days" type="number" min="1" step="1" required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-[#59675e]">
+              Guest capacity
+              <input name="capacity" type="number" min="1" max="500" step="1" required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
             </label>
           </div>
 

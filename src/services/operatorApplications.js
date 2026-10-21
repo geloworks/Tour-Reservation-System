@@ -75,3 +75,11 @@ export function reviewOperatorApplication(user, userId, decision) {
     },
   );
 }
+
+export function processBookingRefund(user, bookingId) {
+  return operatorRequest(
+    user,
+    `/api/admin/bookings/${encodeURIComponent(bookingId)}/refund`,
+    { method: "POST" },
+  );
+}

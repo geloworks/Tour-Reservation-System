@@ -7,6 +7,7 @@ import {
   onSnapshot,
   serverTimestamp,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
@@ -16,7 +17,11 @@ import ProfileSettings from "../../components/common/ProfileSettings.jsx";
 import {
   AdminLoading,
   Bookings,
+  CancellationRefundMonitoring,
   Dashboard,
+  Operators,
+  ReviewModeration,
+  ScheduleOversight,
   Sales,
   Tours,
   OperatorApplications,
@@ -27,15 +32,20 @@ import { auth, db } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
 import {
   loadOperatorApplications,
+  processBookingRefund,
   reviewOperatorApplication,
 } from "../../services/operatorApplications.js";
 
 const sections = [
   "Dashboard",
-  "Tours",
-  "Users",
+  "Tour Management",
+  "User Management",
+  "Operator Management",
   "Operator Applications",
   "Bookings",
+  "Schedule Oversight",
+  "Cancellation & Refunds",
+  "Review Moderation",
   "Sales",
   "Settings",
 ];
@@ -44,9 +54,12 @@ function Admin() {
   const [section, setSection] = useState("Dashboard");
   const [data, setData] = useState({
     tours: [],
+    tourPackages: [],
     users: [],
     bookings: [],
     activities: [],
+    reviews: [],
+    reviewReports: [],
   });
   const [editingTour, setEditingTour] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
@@ -62,7 +75,7 @@ function Admin() {
   const [updatingApplicationUserId, setUpdatingApplicationUserId] = useState(null);
 
   useEffect(() => {
-    const unsubscribers = ["tours", "users", "bookings", "activities"].map((name) =>
+    const unsubscribers = ["tours", "tourPackages", "users", "bookings", "activities", "reviews", "reviewReports"].map((name) =>
       onSnapshot(
         collection(db, name),
         (snapshot) => {
@@ -236,6 +249,148 @@ function Admin() {
     }
   }
 
+  async function reviewTourPackage(tourPackage, status) {
+    setErrorMessage("");
+    try {
+      await updateDoc(doc(db, "tourPackages", tourPackage.id), {
+        status,
+        reviewedAt: serverTimestamp(),
+        reviewedBy: auth.currentUser?.uid || "",
+        updatedAt: serverTimestamp(),
+      });
+      logAdminActivity(
+        status === "Active" ? "tour_package_approved" : "tour_package_rejected",
+        `${status === "Active" ? "Approved" : "Rejected"} tour package: ${tourPackage.name || "Unnamed package"}`,
+      );
+    } catch (error) {
+      console.error("Unable to review tour package:", error);
+      setErrorMessage(
+        error?.code === "permission-denied"
+          ? "Unable to review this package. Check your Firestore rules."
+          : "Unable to review this package. Please try again.",
+      );
+    }
+  }
+
+  async function setTourPackageScheduleStatus(tourPackage, status) {
+    setErrorMessage("");
+    try {
+      await updateDoc(doc(db, "tourPackages", tourPackage.id), {
+        status,
+        scheduleStatus: status,
+        scheduleUpdatedAt: serverTimestamp(),
+        scheduleUpdatedBy: auth.currentUser?.uid || "",
+        updatedAt: serverTimestamp(),
+      });
+      logAdminActivity(
+        status === "Cancelled"
+          ? "departure_cancelled"
+          : "departure_restored",
+        `${status === "Cancelled" ? "Cancelled" : "Restored"} departure: ${tourPackage.name || "Unnamed package"}`,
+      );
+    } catch (error) {
+      console.error("Unable to update departure status:", error);
+      setErrorMessage("Unable to update the departure. Please try again.");
+    }
+  }
+
+  async function declineCancellationRequest(booking) {
+    setUpdatingApplicationUserId(booking.id);
+    setErrorMessage("");
+    try {
+      await updateDoc(doc(db, "bookings", booking.id), {
+        cancellationStatus: "Rejected",
+        cancellationReviewedAt: serverTimestamp(),
+        cancellationReviewedBy: auth.currentUser?.uid || "",
+        updatedAt: serverTimestamp(),
+      });
+      logAdminActivity(
+        "cancellation_request_declined",
+        `Declined cancellation request for ${booking.tourName || "booking"}`,
+      );
+    } catch (error) {
+      console.error("Unable to decline cancellation request:", error);
+      setErrorMessage("Unable to update cancellation request. Please try again.");
+    } finally {
+      setUpdatingApplicationUserId(null);
+    }
+  }
+
+  async function approveCancellationAndRefund(booking) {
+    setUpdatingApplicationUserId(booking.id);
+    setErrorMessage("");
+    try {
+      await processBookingRefund(auth.currentUser, booking.id);
+      logAdminActivity(
+        "booking_refunded",
+        `Approved cancellation and processed refund for ${booking.tourName || "booking"}`,
+      );
+    } catch (error) {
+      console.error("Unable to approve cancellation and refund:", error);
+      setErrorMessage(error.message || "Unable to process refund.");
+    } finally {
+      setUpdatingApplicationUserId(null);
+    }
+  }
+
+  async function setReviewVisibility(review, status) {
+    setErrorMessage("");
+    try {
+      await updateDoc(doc(db, "reviews", review.id), {
+        status,
+        moderatedAt: serverTimestamp(),
+        moderatedBy: auth.currentUser?.uid || "",
+        updatedAt: serverTimestamp(),
+      });
+      logAdminActivity(
+        status === "Hidden" ? "review_hidden" : "review_restored",
+        `${status === "Hidden" ? "Hid" : "Restored"} review ${review.id}`,
+      );
+    } catch (error) {
+      console.error("Unable to moderate review:", error);
+      setErrorMessage("Unable to update this review. Check Firestore permissions.");
+    }
+  }
+
+  async function resolveReviewReport(report) {
+    try {
+      await updateDoc(doc(db, "reviewReports", report.id), {
+        status: "Resolved",
+        resolvedAt: serverTimestamp(),
+        resolvedBy: auth.currentUser?.uid || "",
+      });
+    } catch (error) {
+      console.error("Unable to resolve review report:", error);
+      setErrorMessage("Unable to resolve this report. Please try again.");
+    }
+  }
+
+  async function removeReview(review) {
+    setErrorMessage("");
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "reviews", review.id));
+      const reports = data.reviewReports.filter(
+        (report) => report.reviewId === review.id && report.status !== "Resolved",
+      );
+      reports.forEach((report) => {
+        batch.update(doc(db, "reviewReports", report.id), {
+          status: "Resolved",
+          resolution: "Review removed",
+          resolvedAt: serverTimestamp(),
+          resolvedBy: auth.currentUser?.uid || "",
+        });
+      });
+      await batch.commit();
+      logAdminActivity("review_removed", `Removed review ${review.id}`);
+      return true;
+    } catch (error) {
+      console.error("Unable to remove review:", error);
+      setErrorMessage("Unable to remove this review. Check Firestore permissions.");
+      return false;
+    }
+  }
+
   async function saveUser(event) {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -366,9 +521,11 @@ function Admin() {
                   activities={data.activities}
                 />
               )}
-              {section === "Tours" && (
+              {section === "Tour Management" && (
                 <Tours
                   tours={data.tours}
+                  packages={data.tourPackages}
+                  onReviewPackage={reviewTourPackage}
                   editingTour={editingTour}
                   setEditingTour={setEditingTour}
                   saveTour={saveTour}
@@ -377,7 +534,7 @@ function Admin() {
                   setShowModal={setShowTourModal}
                 />
               )}
-              {section === "Users" && (
+              {section === "User Management" && (
                 <Users
                   users={data.users}
                   editingUser={editingUser}
@@ -385,6 +542,16 @@ function Admin() {
                   saveUser={saveUser}
                   archiveUser={archiveUser}
                   unarchiveUser={unarchiveUser}
+                  showModal={showUserModal}
+                  setShowModal={setShowUserModal}
+                />
+              )}
+              {section === "Operator Management" && (
+                <Operators
+                  users={data.users}
+                  editingUser={editingUser}
+                  setEditingUser={setEditingUser}
+                  saveUser={saveUser}
                   showModal={showUserModal}
                   setShowModal={setShowUserModal}
                 />
@@ -399,6 +566,30 @@ function Admin() {
                 />
               )}
               {section === "Bookings" && <Bookings bookings={data.bookings} />}
+              {section === "Schedule Oversight" && (
+                <ScheduleOversight
+                  packages={data.tourPackages}
+                  bookings={data.bookings}
+                  onSetStatus={setTourPackageScheduleStatus}
+                />
+              )}
+              {section === "Cancellation & Refunds" && (
+                <CancellationRefundMonitoring
+                  bookings={data.bookings}
+                  updatingBookingId={updatingApplicationUserId}
+                  onReject={declineCancellationRequest}
+                  onRefund={approveCancellationAndRefund}
+                />
+              )}
+              {section === "Review Moderation" && (
+                <ReviewModeration
+                  reviews={data.reviews}
+                  reports={data.reviewReports}
+                  onSetVisibility={setReviewVisibility}
+                  onDeleteReview={removeReview}
+                  onResolveReport={resolveReviewReport}
+                />
+              )}
               {section === "Sales" && (
                 <Sales bookings={data.bookings} earnings={earnings} />
               )}

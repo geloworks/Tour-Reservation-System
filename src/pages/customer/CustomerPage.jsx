@@ -1,6 +1,13 @@
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import {
+  addDoc,
+  collection,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  where,
+} from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AllTrips from "../../components/customer/AllTrips.jsx";
 import Footer from "../../components/customer/Footer.jsx";
 import Hero from "../../components/customer/Hero.jsx";
@@ -37,9 +44,16 @@ function Customer() {
   const [tourReviews, setTourReviews] = useState([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
   const [reviewError, setReviewError] = useState("");
+  const [reportingReviewId, setReportingReviewId] = useState(null);
+  const [reportedReviewIds, setReportedReviewIds] = useState([]);
+  const [reviewReportMessage, setReviewReportMessage] = useState("");
   const [placeDetails, setPlaceDetails] = useState(null);
   const [isLoadingPlaceDetails, setIsLoadingPlaceDetails] = useState(false);
   const [placeDetailsError, setPlaceDetailsError] = useState("");
+  const publicTours = useMemo(
+    () => firestoreTours.filter((tour) => !tour.status || tour.status === "Active"),
+    [firestoreTours],
+  );
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -83,6 +97,7 @@ function Customer() {
       (snapshot) => {
         const reviews = snapshot.docs
           .map((item) => ({ id: item.id, ...item.data() }))
+          .filter((review) => review.status !== "Hidden")
           .filter((review) => Number(review.rating) >= 1 && Number(review.rating) <= 5)
           .sort((first, second) => reviewDate(second) - reviewDate(first));
         setTourReviews(reviews);
@@ -97,11 +112,39 @@ function Customer() {
     );
   }, [detailsTour?.id]);
 
+  async function reportReview(review) {
+    if (!user) {
+      window.dispatchEvent(
+        new CustomEvent("open-auth", { detail: { mode: "login" } }),
+      );
+      return;
+    }
+    if (reportedReviewIds.includes(review.id)) return;
+    setReviewReportMessage("");
+    try {
+      await addDoc(collection(db, "reviewReports"), {
+        reviewId: review.id,
+        tourId: review.tourId || detailsTour?.id || "",
+        reporterId: user.uid,
+        reporterName: user.displayName || user.email || "Traveler",
+        reason: "Inappropriate or inaccurate review",
+        status: "Open",
+        createdAt: serverTimestamp(),
+      });
+      setReportedReviewIds((current) => [...current, review.id]);
+      setReportingReviewId(null);
+      setReviewReportMessage("Thank you. Your report has been sent to the admin team.");
+    } catch (error) {
+      console.error("Unable to report review:", error);
+      setReviewReportMessage("We could not send this report. Please try again.");
+    }
+  }
+
   useEffect(() => {
     if (!isTourPage || isLoadingTours) return;
-    const tour = firestoreTours.find((item) => item.id === tourId);
+    const tour = publicTours.find((item) => item.id === tourId);
     setDetailsTour(tour || null);
-  }, [isTourPage, isLoadingTours, tourId, firestoreTours]);
+  }, [isTourPage, isLoadingTours, tourId, publicTours]);
 
   useEffect(() => {
     if (!detailsTour?.place && !detailsTour?.name) {
@@ -246,7 +289,7 @@ function Customer() {
           ) : null
         ) : isTripsPage ? (
           <AllTrips
-            tours={firestoreTours}
+            tours={publicTours}
             isLoading={isLoadingTours}
             savedTours={savedTours}
             onToggleSaved={toggleSaved}
@@ -257,7 +300,7 @@ function Customer() {
           <>
             <Hero />
             <TourList
-              tours={firestoreTours}
+              tours={publicTours}
               isLoading={isLoadingTours}
               savedTours={savedTours}
               onToggleSaved={toggleSaved}
@@ -421,6 +464,43 @@ function Customer() {
                             {review.comment}
                           </p>
                         )}
+                        {user && (
+                          <div className="mt-3">
+                            {reportedReviewIds.includes(review.id) ? (
+                              <p className="text-xs text-[#718078]">Report submitted</p>
+                            ) : reportingReviewId === review.id ? (
+                              <div>
+                                <p className="text-xs text-[#7a7b75]">
+                                  Report this review as inappropriate or inaccurate?
+                                </p>
+                                <div className="mt-2 flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => reportReview(review)}
+                                    className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43]"
+                                  >
+                                    Submit report
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setReportingReviewId(null)}
+                                    className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#718078]"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setReportingReviewId(review.id)}
+                                className="text-xs font-semibold text-[#718078] underline decoration-dotted underline-offset-2"
+                              >
+                                Report review
+                              </button>
+                            )}
+                          </div>
+                        )}
                         {reviewDate(review) && (
                           <p className="mt-2 text-xs text-[#9a9b93]">
                             {reviewDate(review).toLocaleDateString("en-PH", {
@@ -433,6 +513,11 @@ function Customer() {
                       </article>
                     ))}
                   </div>
+                )}
+                {reviewReportMessage && (
+                  <p role="status" className="mt-4 text-sm text-[#315b47]">
+                    {reviewReportMessage}
+                  </p>
                 )}
               </section>
               </div>

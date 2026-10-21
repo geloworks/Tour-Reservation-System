@@ -71,11 +71,12 @@ npm start
 ```
 
 For Stripe webhook testing, authenticate the Stripe CLI and forward successful
-PaymentIntent events to the local server:
+PaymentIntent and refund events to the local server. Refund events keep admin
+refund statuses synchronized if Stripe reports a delayed or failed refund:
 
 ```powershell
 stripe login
-stripe listen --events payment_intent.succeeded --forward-to localhost:4242/api/stripe-webhook
+stripe listen --events payment_intent.succeeded,refund.created,refund.updated,refund.failed --forward-to localhost:4242/api/stripe-webhook
 ```
 
 Copy the signing secret printed by the CLI into `STRIPE_WEBHOOK_SECRET` in

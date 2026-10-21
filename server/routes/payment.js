@@ -35,11 +35,40 @@ function createPaymentRouter({ db, stripe, verifyFirebaseUser }) {
         }
 
         const tour = tourSnapshot.data();
+        if (tour.status && tour.status !== "Active") {
+          return response
+            .status(409)
+            .json({ error: "This tour is not currently available for booking." });
+        }
         const pricePerGuest = Number(tour.price);
         if (!Number.isFinite(pricePerGuest) || pricePerGuest <= 0) {
           return response
             .status(400)
             .json({ error: "This tour is not available for payment." });
+        }
+
+        const capacity = Number(tour.capacity);
+        if (Number.isInteger(capacity) && capacity > 0) {
+          const existingBookings = await db
+            .collection("bookings")
+            .where("packageId", "==", tourId)
+            .get();
+          const bookedGuests = existingBookings.docs.reduce((total, item) => {
+            const booking = item.data();
+            if (
+              ["cancelled", "declined", "completed"].includes(
+                String(booking.status || "").toLowerCase(),
+              )
+            ) {
+              return total;
+            }
+            return total + Number(booking.guests || 1);
+          }, 0);
+          if (bookedGuests + guestCount > capacity) {
+            return response
+              .status(409)
+              .json({ error: "This tour has no remaining guest capacity." });
+          }
         }
 
         const paymentIntent = await stripe.paymentIntents.create(

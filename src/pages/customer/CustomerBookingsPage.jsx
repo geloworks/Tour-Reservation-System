@@ -1,7 +1,10 @@
 import {
   collection,
+  doc,
   onSnapshot,
   query,
+  serverTimestamp,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
@@ -27,8 +30,13 @@ function formatDate(value) {
       });
 }
 
-function BookingCard({ booking }) {
+function BookingCard({ booking, onRequestCancellation, isRequestingCancellation }) {
   const status = booking.status || "Pending";
+  const cancellationRequested = booking.cancellationStatus === "Requested";
+  const canRequestCancellation =
+    booking.paymentStatus === "Paid" &&
+    !["cancelled", "declined", "completed"].includes(status.toLowerCase()) &&
+    !["Requested", "Approved"].includes(booking.cancellationStatus);
   return (
     <article className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -72,6 +80,30 @@ function BookingCard({ booking }) {
           Note: {booking.notes}
         </p>
       )}
+      {booking.paymentStatus === "Paid" && (
+        <div className="mt-4 border-t border-[#edf0eb] pt-4">
+          {cancellationRequested ? (
+            <p className="text-sm text-[#8a6838]" role="status">
+              Cancellation request submitted; awaiting review.
+            </p>
+          ) : booking.cancellationStatus === "Approved" ? (
+            <p className="text-sm text-[#315b47]" role="status">
+              Cancellation approved · Refund: {booking.refundStatus || "Not issued"}
+            </p>
+          ) : canRequestCancellation ? (
+            <button
+              type="button"
+              onClick={() => onRequestCancellation(booking)}
+              disabled={isRequestingCancellation}
+              className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
+            >
+              {isRequestingCancellation ? "Submitting request..." : "Request cancellation"}
+            </button>
+          ) : booking.cancellationStatus === "Rejected" ? (
+            <p className="text-sm text-[#7a7b75]">Cancellation request declined.</p>
+          ) : null}
+        </div>
+      )}
     </article>
   );
 }
@@ -80,6 +112,7 @@ function CustomerBookings() {
   const [user, setUser] = useState(undefined);
   const [bookings, setBookings] = useState([]);
   const [error, setError] = useState("");
+  const [requestingCancellationId, setRequestingCancellationId] = useState(null);
   const [paymentReturn] = useState(
     () => new URLSearchParams(window.location.search).get("payment") === "success",
   );
@@ -114,6 +147,25 @@ function CustomerBookings() {
       },
     );
   }, [user]);
+
+  async function requestCancellation(booking) {
+    if (!user || booking.userId !== user.uid) return;
+    setRequestingCancellationId(booking.id);
+    setError("");
+    try {
+      await updateDoc(doc(db, "bookings", booking.id), {
+        cancellationStatus: "Requested",
+        cancellationRequestedAt: serverTimestamp(),
+        cancellationRequestedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (requestError) {
+      console.error("Unable to submit cancellation request:", requestError);
+      setError("We could not submit your cancellation request. Please try again.");
+    } finally {
+      setRequestingCancellationId(null);
+    }
+  }
 
   const { upcoming, history } = useMemo(() => {
     const pastStatuses = new Set(["cancelled", "completed", "declined"]);
@@ -186,7 +238,7 @@ function CustomerBookings() {
               {upcoming.length ? (
                 <div className="grid gap-4 lg:grid-cols-2">
                   {upcoming.map((booking) => (
-                    <BookingCard key={booking.id} booking={booking} />
+                  <BookingCard key={booking.id} booking={booking} onRequestCancellation={requestCancellation} isRequestingCancellation={requestingCancellationId === booking.id} />
                   ))}
                 </div>
               ) : (
@@ -201,7 +253,7 @@ function CustomerBookings() {
               {history.length ? (
                 <div className="grid gap-4 lg:grid-cols-2">
                   {history.map((booking) => (
-                    <BookingCard key={booking.id} booking={booking} />
+                  <BookingCard key={booking.id} booking={booking} onRequestCancellation={requestCancellation} isRequestingCancellation={requestingCancellationId === booking.id} />
                   ))}
                 </div>
               ) : (

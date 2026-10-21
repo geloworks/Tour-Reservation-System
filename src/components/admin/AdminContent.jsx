@@ -94,6 +94,8 @@ function formatActivityDate(timestamp) {
 
 export function Tours({
   tours,
+  packages,
+  onReviewPackage,
   editingTour,
   setEditingTour,
   saveTour,
@@ -181,6 +183,13 @@ export function Tours({
         </table>
         {!filteredTours.length && <Empty message="No matching tours found." />}
       </Panel>
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Operator tour packages</h2>
+        <TourPackageManagement
+          packages={packages}
+          onReview={onReviewPackage}
+        />
+      </section>
       {showModal && (
         <Modal
           title={editingTour ? "Edit tour" : "Add tour"}
@@ -220,6 +229,165 @@ export function Tours({
   );
 }
 
+export function TourPackageManagement({ packages, onReview }) {
+  const [search, setSearch] = useState("");
+  const [updatingPackageId, setUpdatingPackageId] = useState(null);
+  const pendingPackages = packages.filter(
+    (tourPackage) => tourPackage.status === "Pending",
+  );
+  const reviewedPackages = packages.filter(
+    (tourPackage) => tourPackage.status !== "Pending",
+  );
+  const filteredPending = pendingPackages.filter((tourPackage) =>
+    `${tourPackage.name || ""} ${tourPackage.place || ""} ${tourPackage.createdByName || ""}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+  const filteredReviewed = reviewedPackages.filter((tourPackage) =>
+    `${tourPackage.name || ""} ${tourPackage.place || ""} ${tourPackage.createdByName || ""}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  async function handleReview(tourPackage, status) {
+    setUpdatingPackageId(tourPackage.id);
+    try {
+      await onReview(tourPackage, status);
+    } finally {
+      setUpdatingPackageId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <input
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder="Search packages or operators..."
+        aria-label="Search tour packages or operators"
+        className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c] sm:max-w-md"
+      />
+      <Panel title={`Pending packages (${pendingPackages.length})`}>
+        {filteredPending.length ? (
+          <div className="divide-y divide-[#edf0eb]">
+            {filteredPending.map((tourPackage) => (
+              <article key={tourPackage.id} className="space-y-4 p-5">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row">
+                  <div>
+                    <h3 className="font-semibold">
+                      {tourPackage.name || "Unnamed package"}
+                    </h3>
+                    <p className="mt-1 text-sm text-[#718078]">
+                      {tourPackage.place || "Location not specified"} · Created by{" "}
+                      {tourPackage.createdByName || "Operator"}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-[#a87526]">
+                    Pending review
+                  </span>
+                </div>
+                <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs font-semibold text-[#879289]">Category</dt>
+                    <dd className="mt-1">{tourPackage.category || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-[#879289]">Date and duration</dt>
+                    <dd className="mt-1">
+                      {tourPackage.date || "Date not set"} · {tourPackage.days || "—"} days
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-[#879289]">Price</dt>
+                    <dd className="mt-1 font-semibold">
+                      {peso.format(Number(tourPackage.price || 0))}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <dt className="text-xs font-semibold text-[#879289]">Itinerary</dt>
+                    <dd className="mt-1 leading-6">
+                      {tourPackage.itineraries?.length
+                        ? tourPackage.itineraries
+                            .map((stop) => stop.landmark)
+                            .filter(Boolean)
+                            .join(" · ")
+                        : "No itinerary stops provided"}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleReview(tourPackage, "Rejected")}
+                    disabled={updatingPackageId === tourPackage.id}
+                    className="rounded-lg bg-[#fff1ef] px-4 py-2.5 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReview(tourPackage, "Active")}
+                    disabled={updatingPackageId === tourPackage.id}
+                    className="rounded-lg bg-[#315b47] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {updatingPackageId === tourPackage.id
+                      ? "Saving..."
+                      : "Approve and publish"}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            message={
+              pendingPackages.length
+                ? "No pending packages match your search."
+                : "There are no packages awaiting review."
+            }
+          />
+        )}
+      </Panel>
+
+      <Panel title="Reviewed packages">
+        {filteredReviewed.length ? (
+          <div className="divide-y divide-[#edf0eb]">
+            {filteredReviewed.map((tourPackage) => (
+              <div
+                key={tourPackage.id}
+                className="flex flex-col justify-between gap-2 p-5 sm:flex-row"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {tourPackage.name || "Unnamed package"}
+                  </p>
+                  <p className="mt-1 text-sm text-[#718078]">
+                    {tourPackage.place || "Location not specified"} ·{" "}
+                    {tourPackage.createdByName || "Operator"}
+                  </p>
+                </div>
+                <p
+                  className={`text-sm font-semibold ${
+                    tourPackage.status === "Rejected"
+                      ? "text-[#a24a43]"
+                      : "text-[#315b47]"
+                  }`}
+                >
+                  {tourPackage.status === "Rejected"
+                    ? "Rejected"
+                    : "Published"}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty message="Reviewed packages will appear here." />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
 export function Users({
   users,
   editingUser,
@@ -232,12 +400,9 @@ export function Users({
 }) {
   const [search, setSearch] = useState("");
   const [pendingArchive, setPendingArchive] = useState(null);
-  const activeUsers = users.filter(
-    (user) => user.status !== "Archived",
-  );
-  const archivedUsers = users.filter(
-    (user) => user.status === "Archived",
-  );
+  const travelerUsers = users.filter((user) => !isOperatorRole(user.role));
+  const activeUsers = travelerUsers.filter((user) => user.status !== "Archived");
+  const archivedUsers = travelerUsers.filter((user) => user.status === "Archived");
   const filteredUsers = activeUsers.filter((user) =>
     `${user.name || user.displayName} ${user.email} ${user.role} ${user.status}`
       .toLowerCase()
@@ -392,6 +557,117 @@ export function Users({
         />
       )}
     </div>
+  );
+}
+
+export function Operators({
+  users,
+  editingUser,
+  setEditingUser,
+  saveUser,
+  showModal,
+  setShowModal,
+}) {
+  const [search, setSearch] = useState("");
+  const operators = users.filter((user) => isOperatorRole(user.role));
+  const filteredOperators = operators.filter((operator) =>
+    `${operator.name || operator.displayName || ""} ${operator.email || ""} ${operator.status || "Active"}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="text-lg font-semibold">Operator accounts</h2>
+          <p className="mt-1 text-sm text-[#7b8980]">
+            {operators.length} {operators.length === 1 ? "operator" : "operators"} total
+          </p>
+        </div>
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search operators..."
+          aria-label="Search operators"
+          className="rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+        />
+      </div>
+      <Panel title="All operators">
+        <table className="w-full min-w-175 text-left text-sm">
+          <thead>
+            <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+              <th className="px-5 py-3">Name</th>
+              <th className="px-5 py-3">Email</th>
+              <th className="px-5 py-3">Status</th>
+              <th className="px-5 py-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredOperators.map((operator) => (
+              <tr key={operator.id} className="border-b border-[#edf0eb]">
+                <td className="px-5 py-4 font-semibold">
+                  {operator.name || operator.displayName || "Unnamed operator"}
+                </td>
+                <td className="px-5 py-4 text-[#718078]">
+                  {operator.email || "No email"}
+                </td>
+                <td className="px-5 py-4">{operator.status || "Active"}</td>
+                <td className="px-5 py-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingUser(operator);
+                      setShowModal(true);
+                    }}
+                    className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+                  >
+                    Manage
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!filteredOperators.length && (
+          <Empty
+            message={
+              operators.length
+                ? "No matching operators found."
+                : "No approved operators yet."
+            }
+          />
+        )}
+      </Panel>
+
+      {showModal && (
+        <Modal
+          title="Edit operator"
+          onClose={() => {
+            setShowModal(false);
+            setEditingUser(null);
+          }}
+        >
+          <UserForm
+            editingUser={editingUser}
+            saveUser={async (event) => {
+              await saveUser(event);
+              setShowModal(false);
+            }}
+            onCancel={() => {
+              setShowModal(false);
+              setEditingUser(null);
+            }}
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function isOperatorRole(role) {
+  return ["staff", "tour operator", "tour_operator", "operator"].includes(
+    String(role || "").trim().toLowerCase(),
   );
 }
 
@@ -558,6 +834,145 @@ function DeleteConfirmModal({ itemName, onCancel, onConfirm }) {
   );
 }
 
+export function ScheduleOversight({ packages, bookings, onSetStatus }) {
+  const [updatingPackageId, setUpdatingPackageId] = useState(null);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const bookingCounts = useMemo(() => {
+    const counts = new Map();
+    bookings.forEach((booking) => {
+      const status = String(booking.status || "").toLowerCase();
+      if (["cancelled", "declined", "completed"].includes(status)) return;
+      const packageId = booking.packageId || booking.tourId;
+      if (!packageId) return;
+      counts.set(
+        packageId,
+        (counts.get(packageId) || 0) + Number(booking.guests || 1),
+      );
+    });
+    return counts;
+  }, [bookings]);
+
+  const schedules = packages
+    .filter(
+      (tourPackage) =>
+        !tourPackage.status ||
+        ["Active", "Cancelled"].includes(tourPackage.status),
+    )
+    .map((tourPackage) => {
+      const booked = bookingCounts.get(tourPackage.id) || 0;
+      const capacity = Number(tourPackage.capacity);
+      const isFull =
+        Number.isInteger(capacity) && capacity > 0 && booked >= capacity;
+      return {
+        ...tourPackage,
+        booked,
+        available:
+          Number.isInteger(capacity) && capacity > 0
+            ? Math.max(capacity - booked, 0)
+            : null,
+        isFull,
+      };
+    })
+    .sort((first, second) =>
+      String(first.date || "").localeCompare(String(second.date || "")),
+    );
+
+  const upcoming = schedules.filter(
+    (item) =>
+      item.status !== "Cancelled" &&
+      item.status !== "Rejected" &&
+      (!item.date || item.date >= today),
+  );
+  const full = upcoming.filter((item) => item.isFull);
+  const cancelled = schedules.filter((item) => item.status === "Cancelled");
+
+  async function changeStatus(tourPackage, status) {
+    setUpdatingPackageId(tourPackage.id);
+    try {
+      await onSetStatus(tourPackage, status);
+    } finally {
+      setUpdatingPackageId(null);
+    }
+  }
+
+  function renderScheduleRows(items, emptyMessage) {
+    if (!items.length) return <Empty message={emptyMessage} />;
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-180 text-left text-sm">
+          <thead>
+            <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+              <th className="px-5 py-3">Package</th>
+              <th className="px-5 py-3">Departure</th>
+              <th className="px-5 py-3">Bookings</th>
+              <th className="px-5 py-3">Capacity</th>
+              <th className="px-5 py-3">Status</th>
+              <th className="px-5 py-3">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id} className="border-b border-[#edf0eb]">
+                <td className="px-5 py-4">
+                  <p className="font-semibold">{item.name || "Unnamed package"}</p>
+                  <p className="mt-1 text-xs text-[#718078]">{item.place || "—"}</p>
+                </td>
+                <td className="px-5 py-4">{item.date || "Not scheduled"}</td>
+                <td className="px-5 py-4">{item.booked} guests</td>
+                <td className="px-5 py-4">
+                  {item.available === null
+                    ? "Not set"
+                    : `${item.available} spots left`}
+                </td>
+                <td className="px-5 py-4">
+                  {item.status === "Cancelled"
+                    ? "Cancelled"
+                    : item.isFull
+                      ? "Full"
+                      : "Upcoming"}
+                </td>
+                <td className="px-5 py-4">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      changeStatus(
+                        item,
+                        item.status === "Cancelled" ? "Active" : "Cancelled",
+                      )
+                    }
+                    disabled={updatingPackageId === item.id}
+                    className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
+                  >
+                    {updatingPackageId === item.id
+                      ? "Saving..."
+                      : item.status === "Cancelled"
+                        ? "Restore"
+                        : "Cancel departure"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Panel title={`Upcoming departures (${upcoming.length})`}>
+        {renderScheduleRows(upcoming, "There are no upcoming departures.")}
+      </Panel>
+      <Panel title={`Full departures (${full.length})`}>
+        {renderScheduleRows(full, "No departures have reached their capacity.")}
+      </Panel>
+      <Panel title={`Cancelled departures (${cancelled.length})`}>
+        {renderScheduleRows(cancelled, "There are no cancelled departures.")}
+      </Panel>
+    </div>
+  );
+}
+
 export function Bookings({ bookings }) {
   return (
     <Panel title="All bookings">
@@ -592,6 +1007,241 @@ export function Bookings({ bookings }) {
       </table>
       {!bookings.length && <Empty message="No bookings found in Firestore." />}
     </Panel>
+  );
+}
+
+export function CancellationRefundMonitoring({
+  bookings,
+  updatingBookingId,
+  onReject,
+  onRefund,
+}) {
+  const requests = bookings
+    .filter(
+      (booking) =>
+        booking.cancellationStatus === "Requested" ||
+        (booking.refundStatus && booking.refundStatus !== "Not issued"),
+    )
+    .sort((first, second) => getTimestamp(second.cancellationRequestedAt) - getTimestamp(first.cancellationRequestedAt));
+
+  return (
+    <Panel title={`Cancellation requests and refunds (${requests.length})`}>
+      {requests.length ? (
+        <div className="divide-y divide-[#edf0eb]">
+          {requests.map((booking) => (
+            <article
+              key={booking.id}
+              className="flex flex-col justify-between gap-4 p-5 lg:flex-row lg:items-center"
+            >
+              <div>
+                <p className="font-semibold">
+                  {booking.tourName || "Unnamed trip"} · {booking.customerName || "Customer"}
+                </p>
+                <p className="mt-1 text-sm text-[#718078]">
+                  {booking.customerEmail || "No email"} · {booking.tourDate || "No travel date"} ·{" "}
+                  {peso.format(Number(booking.amount || 0))}
+                </p>
+                <p className="mt-1 text-xs text-[#879289]">
+                  Request: {booking.cancellationStatus || "None"} · Refund:{" "}
+                  {booking.refundStatus || "Not issued"}
+                </p>
+              </div>
+              {booking.cancellationStatus === "Requested" && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onReject(booking)}
+                    disabled={updatingBookingId === booking.id}
+                    className="rounded-lg bg-[#edf5ee] px-4 py-2.5 text-xs font-semibold text-[#315b47] disabled:opacity-50"
+                  >
+                    {updatingBookingId === booking.id
+                      ? "Saving..."
+                      : "Decline request"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRefund(booking)}
+                    disabled={updatingBookingId === booking.id}
+                    className="rounded-lg bg-[#fff1ef] px-4 py-2.5 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
+                  >
+                    {updatingBookingId === booking.id
+                      ? "Processing..."
+                      : "Approve & issue full refund"}
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <Empty message="There are no cancellation requests or pending refunds." />
+      )}
+    </Panel>
+  );
+}
+
+export function ReviewModeration({
+  reviews,
+  reports,
+  onSetVisibility,
+  onDeleteReview,
+  onResolveReport,
+}) {
+  const [pendingRemoval, setPendingRemoval] = useState(null);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const reviewById = new Map(reviews.map((review) => [review.id, review]));
+  const openReports = reports.filter((report) => report.status !== "Resolved");
+
+  return (
+    <div className="space-y-6">
+      <Panel title={`Open review reports (${openReports.length})`}>
+        {openReports.length ? (
+          <div className="divide-y divide-[#edf0eb]">
+            {openReports.map((report) => {
+              const review = reviewById.get(report.reviewId);
+              return (
+                <article key={report.id} className="space-y-3 p-5">
+                  <div className="flex flex-col justify-between gap-2 sm:flex-row">
+                    <p className="font-semibold">
+                      Reported by {report.reporterName || "Traveler"}
+                    </p>
+                    <span className="text-xs text-[#a24a43]">Open</span>
+                  </div>
+                  <p className="text-sm text-[#718078]">
+                    Reason: {report.reason || "No reason provided"}
+                  </p>
+                  {review ? (
+                    <div className="rounded-xl bg-[#f7f8f3] p-4">
+                      <p className="text-sm font-semibold">
+                        {review.customerName || review.userName || "Traveler"} ·{" "}
+                        {review.rating || "—"} / 5 stars
+                      </p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#59635b]">
+                        {review.comment || "No written comment"}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[#a24a43]">
+                      The reported review no longer exists.
+                    </p>
+                  )}
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {review && review.status !== "Hidden" && (
+                      <button
+                        type="button"
+                        onClick={() => onSetVisibility(review, "Hidden")}
+                        className="rounded-lg bg-[#fff1ef] px-4 py-2.5 text-xs font-semibold text-[#a24a43]"
+                      >
+                        Hide review
+                      </button>
+                    )}
+                    {review && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingRemoval(review)}
+                        className="rounded-lg border border-[#f0d1cb] px-4 py-2.5 text-xs font-semibold text-[#a24a43]"
+                      >
+                        Remove review
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onResolveReport(report)}
+                      className="rounded-lg bg-[#edf5ee] px-4 py-2.5 text-xs font-semibold text-[#315b47]"
+                    >
+                      Resolve report
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <Empty message="There are no open review reports." />
+        )}
+      </Panel>
+      <Panel title={`All reviews (${reviews.length})`}>
+        {reviews.length ? (
+          <div className="divide-y divide-[#edf0eb]">
+            {reviews.map((review) => (
+              <article
+                key={review.id}
+                className="flex flex-col justify-between gap-4 p-5 sm:flex-row"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {review.customerName || review.userName || "Traveler"} ·{" "}
+                    {review.rating || "—"} / 5 stars
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#59635b]">
+                    {review.comment || "No written comment"}
+                  </p>
+                  <p className="mt-1 text-xs text-[#879289]">
+                    {review.status === "Hidden" ? "Hidden from travelers" : "Visible to travelers"}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetVisibility(
+                        review,
+                        review.status === "Hidden" ? "Active" : "Hidden",
+                      )
+                    }
+                    className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+                  >
+                    {review.status === "Hidden" ? "Restore" : "Hide"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingRemoval(review)}
+                    className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43]"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <Empty message="There are no customer reviews." />
+        )}
+      </Panel>
+      {pendingRemoval && (
+        <Modal title="Remove review?" onClose={() => setPendingRemoval(null)}>
+          <p className="mt-5 text-sm leading-6 text-[#686d64]">
+            This permanently removes the review and resolves its open reports.
+            This action cannot be undone.
+          </p>
+          <div className="mt-7 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setPendingRemoval(null)}
+              className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53]"
+            >
+              Keep review
+            </button>
+            <button
+              type="button"
+              disabled={isRemoving}
+              onClick={async () => {
+                setIsRemoving(true);
+                try {
+                  const removed = await onDeleteReview(pendingRemoval);
+                  if (removed !== false) setPendingRemoval(null);
+                } finally {
+                  setIsRemoving(false);
+                }
+              }}
+              className="rounded-full bg-[#a24a43] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {isRemoving ? "Removing..." : "Remove permanently"}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }
 

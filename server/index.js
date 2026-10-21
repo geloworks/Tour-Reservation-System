@@ -11,6 +11,7 @@ const verifyFirebaseUser = require("./middleware/verifyFirebaseUser");
 const createPaymentRouter = require("./routes/payment");
 const createStripeWebhookRouter = require("./routes/stripeWebhook");
 const createOperatorApplicationsRouter = require("./routes/operatorApplications");
+const createAdminOperationsRouter = require("./routes/adminOperations");
 
 const app = express();
 const port = process.env.PORT || 4242;
@@ -47,6 +48,14 @@ app.use(
   createOperatorApplicationsRouter({
     admin,
     db,
+    verifyFirebaseUser: verifyFirebaseUser(admin),
+  }),
+);
+app.use(
+  createAdminOperationsRouter({
+    admin,
+    db,
+    stripe,
     verifyFirebaseUser: verifyFirebaseUser(admin),
   }),
 );

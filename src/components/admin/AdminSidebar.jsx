@@ -1,21 +1,28 @@
 import { auth } from "../../services/firebase/firebase.js";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import MailOutlineIcon from "@mui/icons-material/MailOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutlineOutlined";
 import HowToRegOutlinedIcon from "@mui/icons-material/HowToRegOutlined";
+import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import logo from "../../assets/logo.jpg";
 
 const sectionIcons = {
   Dashboard: DashboardOutlinedIcon,
-  Tours: MapOutlinedIcon,
-  Users: PeopleOutlineIcon,
+  "Tour Management": MapOutlinedIcon,
+  "User Management": PeopleOutlineIcon,
+  "Operator Management": SupportAgentOutlinedIcon,
   "Operator Applications": HowToRegOutlinedIcon,
   Bookings: BookOnlineOutlinedIcon,
+  "Schedule Oversight": CalendarMonthOutlinedIcon,
+  "Cancellation & Refunds": BookOnlineOutlinedIcon,
+  "Review Moderation": RateReviewOutlinedIcon,
   Messages: MailOutlineIcon,
   Sales: AnalyticsOutlinedIcon,
   Settings: SettingsOutlinedIcon,
@@ -24,37 +31,39 @@ const sectionIcons = {
 function AdminSidebar({ sections, activeSection, onSectionChange, onLogout }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[#e3e9e3] bg-white md:w-64">
-      <div className="flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
+      <div className="shrink-0 flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
         <img src={logo} alt="" className="h-9 w-9 rounded-xl object-cover" />
         <span className="hidden font-serif text-2xl font-semibold md:inline">
           elsewhere
         </span>
       </div>
-      <p className="hidden px-7 pb-3 text-[10px] font-bold uppercase tracking-[2px] text-[#9aa69c] md:block">
-        Admin menu
-      </p>
-      <nav className="space-y-1 px-3">
-        {sections.map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => onSectionChange(item)}
-            aria-label={item}
-            className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${activeSection === item ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
-          >
-            <span
-              className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${activeSection === item ? "bg-white/15" : "bg-[#f0f4ef]"}`}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-none [&::-webkit-scrollbar]:hidden">
+        <p className="hidden px-7 pb-3 text-[10px] font-bold uppercase tracking-[2px] text-[#9aa69c] md:block">
+          Admin menu
+        </p>
+        <nav className="space-y-1 px-3 pb-4">
+          {sections.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => onSectionChange(item)}
+              aria-label={item}
+              className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${activeSection === item ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
             >
-              {(() => {
-                const SectionIcon = sectionIcons[item];
-                return <SectionIcon sx={{ fontSize: 17 }} aria-hidden="true" />;
-              })()}
-            </span>
-            <span className="hidden md:inline">{item}</span>
-          </button>
-        ))}
-      </nav>
-      <div className="mt-auto border-t border-[#e3e9e3] p-4 text-center md:text-left">
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${activeSection === item ? "bg-white/15" : "bg-[#f0f4ef]"}`}
+              >
+                {(() => {
+                  const SectionIcon = sectionIcons[item];
+                  return <SectionIcon sx={{ fontSize: 17 }} aria-hidden="true" />;
+                })()}
+              </span>
+              <span className="hidden md:inline">{item}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+      <div className="shrink-0 border-t border-[#e3e9e3] p-4 text-center md:text-left">
         <p className="hidden truncate text-[11px] text-[#879289] md:block">
           {auth.currentUser?.email}
         </p>

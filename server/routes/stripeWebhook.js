@@ -23,6 +23,54 @@ function createStripeWebhookRouter({ admin, db, stripe }) {
         return response.status(400).send("Invalid webhook signature.");
       }
 
+      if (
+        ["refund.created", "refund.updated", "refund.failed"].includes(
+          event.type,
+        )
+      ) {
+        const refund = event.data.object;
+        const paymentIntentId =
+          typeof refund.payment_intent === "string"
+            ? refund.payment_intent
+            : refund.payment_intent?.id;
+        if (!paymentIntentId) return response.json({ received: true });
+
+        try {
+          const matchingBookings = await db
+            .collection("bookings")
+            .where("paymentIntentId", "==", paymentIntentId)
+            .limit(1)
+            .get();
+          if (!matchingBookings.empty) {
+            const bookingDocument = matchingBookings.docs[0];
+            const refundStatus = String(refund.status || "pending");
+            const booking = bookingDocument.data();
+            await bookingDocument.ref.update({
+              refundId: refund.id,
+              refundStatus,
+              paymentStatus:
+                refundStatus === "succeeded"
+                  ? "Refunded"
+                  : refundStatus === "failed"
+                    ? "Paid"
+                    : "Refund pending",
+              ...(refundStatus === "succeeded"
+                ? { refundedAt: admin.firestore.FieldValue.serverTimestamp() }
+                : {}),
+              ...(refundStatus === "failed" &&
+              booking.bookingStatusBeforeCancellation
+                ? { status: booking.bookingStatusBeforeCancellation }
+                : {}),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+          }
+          return response.json({ received: true });
+        } catch (error) {
+          console.error("Unable to update booking refund status:", error);
+          return response.status(500).send("Unable to update refund status.");
+        }
+      }
+
       if (event.type !== "payment_intent.succeeded") {
         return response.json({ received: true });
       }
