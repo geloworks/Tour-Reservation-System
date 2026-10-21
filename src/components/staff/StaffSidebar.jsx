@@ -1,16 +1,20 @@
 import { auth } from "../../services/firebase/firebase.js";
+import { Link } from "react-router-dom";
 import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
+import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import MailOutlineIcon from "@mui/icons-material/MailOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
-import logo from "../../assets/logo.jpg";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import logo from "../../assets/logo-128.jpg";
 
 const sectionIcons = {
   Dashboard: DashboardOutlinedIcon,
   "Tour Packages": MapOutlinedIcon,
+  Departures: CalendarMonthOutlinedIcon,
   "Booking Requests": BookOnlineOutlinedIcon,
   "Pending Tours": FactCheckOutlinedIcon,
   Messages: MailOutlineIcon,
@@ -26,6 +30,18 @@ function StaffSidebar({ sections, activeSection, onSectionChange, onLogout }) {
           elsewhere
         </span>
       </div>
+      <nav aria-label="Homepage navigation" className="px-3 pb-4">
+        <Link
+          to="/"
+          aria-label="Go to homepage"
+          className="flex w-full items-center justify-center gap-3 rounded-xl bg-[#edf5ee] px-2 py-3 text-sm font-semibold text-[#315b47] transition hover:bg-[#dfeee1] md:justify-start md:px-4"
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white">
+            <HomeOutlinedIcon sx={{ fontSize: 17 }} aria-hidden="true" />
+          </span>
+          <span className="hidden md:inline">Go to homepage</span>
+        </Link>
+      </nav>
       <p className="hidden px-7 pb-3 text-[10px] font-bold uppercase tracking-[2px] text-[#9aa69c] md:block">
         Staff menu
       </p>

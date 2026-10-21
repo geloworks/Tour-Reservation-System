@@ -1,12 +1,5 @@
-import Customer from "./pages/customer/CustomerPage.jsx";
-import CustomerBookings from "./pages/customer/CustomerBookingsPage.jsx";
-import CustomerNotifications from "./pages/customer/CustomerNotificationsPage.jsx";
-import CustomerProfile from "./pages/customer/CustomerProfilePage.jsx";
-import OperatorApplicationPage from "./pages/customer/OperatorApplicationPage.jsx";
-import Payment from "./pages/customer/PaymentPage.jsx";
-import Admin from "./pages/admin/AdminPage.jsx";
-import Staff from "./pages/staff/StaffPage.jsx";
-import AuthAction from "./pages/AuthAction.jsx";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import {
   collection,
@@ -17,22 +10,36 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { useEffect, useState } from "react";
-import { auth, db } from "./services/firebase/firebase.js";
+import { auth, db } from "../services/firebase/firebase.js";
+
+const Customer = lazy(() => import("../pages/customer/CustomerPage.jsx"));
+const CustomerBookings = lazy(() => import("../pages/customer/CustomerBookingsPage.jsx"));
+const CustomerNotifications = lazy(() => import("../pages/customer/CustomerNotificationsPage.jsx"));
+const CustomerProfile = lazy(() => import("../pages/customer/CustomerProfilePage.jsx"));
+const OperatorApplicationPage = lazy(() => import("../pages/customer/OperatorApplicationPage.jsx"));
+const Payment = lazy(() => import("../pages/customer/PaymentPage.jsx"));
+const Admin = lazy(() => import("../pages/admin/AdminPage.jsx"));
+const Staff = lazy(() => import("../pages/staff/StaffPage.jsx"));
+const AuthAction = lazy(() => import("../pages/AuthAction.jsx"));
 
 function App() {
   const [user, setUser] = useState(undefined);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [authResolved, setAuthResolved] = useState(false);
-  const [currentPath, setCurrentPath] = useState(window.location.pathname);
   const [notification, setNotification] = useState("");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const currentPath = useRef(location.pathname);
+
+  useLayoutEffect(() => {
+    currentPath.current = location.pathname;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [location.pathname]);
 
   useEffect(() => {
     let authCheckId = 0;
     let unsubscribeProfile;
-    const isAuthActionPath = () =>
-      window.location.pathname.startsWith("/auth/action");
 
     async function resolveAuthState(currentUser) {
       const checkId = ++authCheckId;
@@ -42,11 +49,10 @@ function App() {
         setIsStaff(false);
         setAuthResolved(true);
         if (
-          window.location.pathname.startsWith("/admin") ||
-          window.location.pathname.startsWith("/staff")
+          currentPath.current.startsWith("/admin") ||
+          currentPath.current.startsWith("/staff")
         ) {
-          window.history.replaceState({}, "", "/");
-          setCurrentPath("/");
+          navigate("/", { replace: true });
         }
         return;
       }
@@ -123,23 +129,16 @@ function App() {
         setIsAdmin(admin);
         setIsStaff(staff);
         setAuthResolved(true);
-        if (isAuthActionPath()) {
+        if (currentPath.current.startsWith("/auth/action")) {
           return;
         }
-        if (admin && !window.location.pathname.startsWith("/admin")) {
-          window.history.replaceState({}, "", "/admin");
-          setCurrentPath("/admin");
-        } else if (staff && !window.location.pathname.startsWith("/staff")) {
-          window.history.replaceState({}, "", "/staff");
-          setCurrentPath("/staff");
-        } else if (
+        if (
           !admin &&
           !staff &&
-          (window.location.pathname.startsWith("/admin") ||
-            window.location.pathname.startsWith("/staff"))
+          (currentPath.current.startsWith("/admin") ||
+            currentPath.current.startsWith("/staff"))
         ) {
-          window.history.replaceState({}, "", "/");
-          setCurrentPath("/");
+          navigate("/", { replace: true });
         }
       } catch (error) {
         if (checkId !== authCheckId) return;
@@ -171,7 +170,7 @@ function App() {
       unsubscribeProfile?.();
       window.removeEventListener("auth-profile-updated", handleProfileUpdate);
     };
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     function showNotification(event) {
@@ -183,33 +182,51 @@ function App() {
       window.removeEventListener("auth-notification", showNotification);
   }, []);
 
-  const page = currentPath.startsWith("/auth/action") ? (
-    <AuthAction />
-  ) : currentPath.startsWith("/operator-application") ? (
-    <OperatorApplicationPage />
-  ) : currentPath.startsWith("/profile") ? (
-    <CustomerProfile />
-  ) : currentPath.startsWith("/notifications") ? (
-    <CustomerNotifications />
-  ) : currentPath.startsWith("/payment") ? (
-    <Payment user={user} />
-  ) : currentPath.startsWith("/bookings") ? (
-    <CustomerBookings />
-  ) : currentPath.startsWith("/staff") ? (
-    !authResolved ? null : user && isStaff ? <Staff user={user} /> : <Customer />
-  ) : currentPath.startsWith("/admin") ? (
-    !authResolved ? null : user && isAdmin ? (
-      <Admin />
-    ) : (
-      <Customer />
-    )
-  ) : (
-    <Customer />
-  );
-
   return (
     <>
-      {page}
+      <Suspense
+        fallback={
+          <div
+            className="flex min-h-screen items-center justify-center bg-[#fcfaf6] text-sm text-[#718078]"
+            role="status"
+          >
+            Loading Elsewhere...
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/auth/action" element={<AuthAction />} />
+          <Route path="/operator-application" element={<OperatorApplicationPage />} />
+          <Route path="/profile" element={<CustomerProfile />} />
+          <Route path="/notifications" element={<CustomerNotifications />} />
+          <Route path="/payment" element={<Payment user={user} />} />
+          <Route path="/bookings" element={<CustomerBookings />} />
+          <Route
+            path="/staff/*"
+            element={
+              !authResolved ? null : user && isStaff ? (
+                <Staff user={user} />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
+          />
+          <Route
+            path="/admin/*"
+            element={
+              !authResolved ? null : user && isAdmin ? (
+                <Admin />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
+          />
+          <Route path="/tour/:tourId" element={<Customer />} />
+          <Route path="/trips" element={<Customer />} />
+          <Route path="/" element={<Customer />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
       {notification && (
         <p
           className="fixed bottom-5 right-5 z-60 rounded-xl bg-[#315b47] px-4 py-3 text-sm font-medium text-white shadow-lg"

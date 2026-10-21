@@ -1,17 +1,38 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../../services/firebase/firebase.js";
-import AuthModal from "./AuthModal.jsx";
 import Icon from "../common/Icon.jsx";
 import LogoutModal from "../common/LogoutModal.jsx";
-import logo from "../../assets/logo.jpg";
+import logo from "../../assets/logo-128.jpg";
 import { recordActivity } from "../../services/firebase/activity.js";
 
+const AuthModal = lazy(() => import("./AuthModal.jsx"));
+
+function readCachedNavigationRole() {
+  try {
+    const cachedSession = JSON.parse(
+      sessionStorage.getItem("customer-nav-session") || "null",
+    );
+    return typeof cachedSession?.uid === "string"
+      && typeof cachedSession?.role === "string"
+      ? cachedSession
+      : null;
+  } catch (error) {
+    console.warn("Unable to read cached customer navigation role:", error);
+    return null;
+  }
+}
+
 function Navbar() {
+  const { pathname: currentPath } = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authMode, setAuthMode] = useState(null);
-  const [user, setUser] = useState(undefined);
+  const [user, setUser] = useState(() => auth.currentUser || undefined);
+  const [tokenRole, setTokenRole] = useState(
+    () => readCachedNavigationRole()?.role || "",
+  );
   const [profileState, setProfileState] = useState(null);
   const [signOutError, setSignOutError] = useState("");
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -21,9 +42,39 @@ function Navbar() {
     () =>
       onAuthStateChanged(auth, (currentUser) => {
         setUser(currentUser);
+        if (!currentUser) {
+          sessionStorage.removeItem("customer-nav-session");
+          setTokenRole("");
+        } else {
+          const cachedSession = readCachedNavigationRole();
+          setTokenRole(
+            cachedSession?.uid === currentUser.uid
+              ? cachedSession.role
+              : sessionStorage.getItem(`customer-nav-role-${currentUser.uid}`) || "",
+          );
+        }
+        setProfileState(null);
       }),
     [],
   );
+
+  useEffect(() => {
+    let isCurrent = true;
+    if (!user) return undefined;
+    user
+      .getIdTokenResult()
+      .then((token) => {
+        if (isCurrent) {
+          setTokenRole(String(token.claims.role || "").trim().toLowerCase());
+        }
+      })
+      .catch((error) => {
+        console.error("Unable to load account role for homepage navigation:", error);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -58,9 +109,27 @@ function Navbar() {
     user?.email;
   const userRole = String(
     profileState && profileState.uid === user?.uid
-      ? profileState.profile?.role
-      : "",
+      ? profileState.profile?.role || tokenRole
+      : tokenRole,
   ).trim().toLowerCase();
+  useEffect(() => {
+    if (!user || !userRole) return;
+    sessionStorage.setItem(`customer-nav-role-${user.uid}`, userRole);
+    sessionStorage.setItem(
+      "customer-nav-session",
+      JSON.stringify({ uid: user.uid, role: userRole }),
+    );
+  }, [user, userRole]);
+
+  const isAdmin =
+    userRole === "admin" || user?.email?.toLowerCase() === "admin@elsewhere.com";
+  const isOperator = [
+    "staff",
+    "tour operator",
+    "tour_operator",
+    "operator",
+  ].includes(userRole);
+  const dashboardHref = isAdmin ? "/admin" : isOperator ? "/staff" : "";
   const canApplyToHost =
     user &&
     !["admin", "staff", "tour operator", "tour_operator", "operator"].includes(
@@ -70,6 +139,18 @@ function Navbar() {
     profileState && profileState.uid === user?.uid
       ? profileState.profile?.operatorApplicationStatus
       : "";
+  const initials = String(displayName || user?.email || "Traveler")
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+  const linkClass = (path) =>
+    `whitespace-nowrap text-[13px] transition ${
+      currentPath === path
+        ? "font-semibold text-[#315b47]"
+        : "font-medium text-[#565a53] hover:text-[#315b47]"
+    }`;
 
   async function handleSignOut() {
     setSignOutError("");
@@ -95,10 +176,10 @@ function Navbar() {
   }
 
   return (
-    <header className="relative z-20 border-b border-[#eae7e0]">
+    <header className="relative z-20 border-b border-[#eae7e0] bg-[#fcfaf6]">
       <div className="mx-auto flex min-h-19 max-w-360 items-center justify-between gap-4 px-5 py-2 sm:px-8 lg:px-14">
-        <a
-          href="/"
+        <Link
+          to="/"
           aria-label="Elsewhere home"
           className="flex w-fit shrink-0 items-center gap-2.5"
         >
@@ -106,83 +187,97 @@ function Navbar() {
           <span className="font-serif text-[25px] font-semibold tracking-[-1.1px]">
             elsewhere
           </span>
-        </a>
-        <div className="hidden items-center gap-6 md:flex">
-          <nav aria-label="Main navigation" className="flex items-center gap-5">
-            <a
-              href="/"
-              className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
-            >
-              Home
-            </a>
-          </nav>
-          <nav aria-label="Account navigation" className="flex items-center gap-5">
-            {user ? (
-              <>
-                <a
-                  href="/bookings"
-                  className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
-                >
-                  My bookings
-                </a>
-                <a
-                  href="/notifications"
-                  className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
-                >
-                  Notifications
-                </a>
-                <span className="max-w-36 truncate text-[13px] font-medium text-[#565a53]">
-                  {displayName}
-                </span>
-                <a
-                  href="/profile"
-                  className="cursor-pointer rounded-md px-2 py-2 text-[13px] font-medium text-[#565a53] transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
-                >
-                  Profile
-                </a>
-                {canApplyToHost && (
-                  <a
-                    href="/operator-application"
-                    className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
+        </Link>
+        <nav
+          aria-label="Main navigation"
+          className="hidden items-center gap-7 lg:flex"
+        >
+          <Link to="/" className={linkClass("/")}>Home</Link>
+          <Link to="/trips" className={linkClass("/trips")}>Explore Trips</Link>
+          <Link to="/bookings" className={linkClass("/bookings")}>My Bookings</Link>
+          {dashboardHref && (
+            <Link to={dashboardHref} className={linkClass(dashboardHref)}>
+              Dashboard
+            </Link>
+          )}
+        </nav>
+        <div className="hidden items-center gap-3 lg:flex">
+          {user ? (
+            <>
+              <Link
+                to="/notifications"
+                aria-label="Notifications"
+                title="Notifications"
+                className={`relative flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-[#f1eee7] ${currentPath === "/notifications" ? "text-[#315b47]" : "text-[#565a53]"}`}
+              >
+                <Icon name="notifications" size={22} />
+              </Link>
+              <details className="group relative">
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-[#ece8df] bg-white py-1 pl-1 pr-2.5 shadow-sm transition hover:border-[#d9d2c4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47] [&::-webkit-details-marker]:hidden">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f1c875] text-[10px] font-bold text-[#5b4824]">
+                    {initials}
+                  </span>
+                  <span className="max-w-28 truncate text-xs font-semibold text-[#343a32]">
+                    {displayName}
+                  </span>
+                  <Icon
+                    name="chevronDown"
+                    size={17}
+                    className="text-[#7b8179] transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <div className="absolute right-0 top-full z-40 mt-2 w-52 rounded-xl border border-[#ece8df] bg-white p-1.5 shadow-lg">
+                  <Link
+                    to="/profile"
+                    className="block rounded-lg px-3 py-2.5 text-sm text-[#424a40] hover:bg-[#f6f6f1]"
                   >
-                    {operatorApplicationStatus === "Pending"
-                      ? "Application pending"
-                      : "Become a host"}
-                  </a>
-                )}
-                <button
-                  className="cursor-pointer rounded-md px-2 py-2 text-[13px] font-medium text-[#565a53] transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
-                  onClick={() => setShowLogoutModal(true)}
-                  type="button"
-                >
-                  Log out
-                </button>
-              </>
-            ) : user === null ? (
-              <>
-                <button
-                  className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
-                  onClick={() => setAuthMode("login")}
-                  type="button"
-                >
-                  Log in
-                </button>
-                <button
-                  className="rounded-full border border-[#315b47] px-5 py-3 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef2ed]"
-                  onClick={() => setAuthMode("signup")}
-                  type="button"
-                >
-                  Sign up
-                </button>
-              </>
-            ) : null}
-            <a
-              href="/trips"
-              className="rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
-            >
-              Explore trips
-            </a>
-          </nav>
+                    Profile settings
+                  </Link>
+                  {canApplyToHost && (
+                    <Link
+                      to="/operator-application"
+                      className="block rounded-lg px-3 py-2.5 text-sm text-[#424a40] hover:bg-[#f6f6f1]"
+                    >
+                      {operatorApplicationStatus === "Pending"
+                        ? "Application pending"
+                        : "Become a host"}
+                    </Link>
+                  )}
+                  <button
+                    className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-[#a24a43] hover:bg-[#fff3ef]"
+                    onClick={() => setShowLogoutModal(true)}
+                    type="button"
+                  >
+                    Log out
+                  </button>
+                </div>
+              </details>
+            </>
+          ) : user === null ? (
+            <>
+              <button
+                className="rounded-full p-2 text-[#565a53] transition hover:bg-[#f1eee7]"
+                onClick={() => setAuthMode("login")}
+                type="button"
+              >
+                <Icon name="notifications" size={22} />
+              </button>
+              <button
+                className="text-[13px] font-medium text-[#565a53] transition hover:text-[#315b47]"
+                onClick={() => setAuthMode("login")}
+                type="button"
+              >
+                Log in
+              </button>
+              <button
+                className="rounded-full border border-[#315b47] px-4 py-2.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef2ed]"
+                onClick={() => setAuthMode("signup")}
+                type="button"
+              >
+                Sign up
+              </button>
+            </>
+          ) : null}
         </div>
 
         <button
@@ -190,52 +285,77 @@ function Navbar() {
           aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen((open) => !open)}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-[#e7e4dc] md:hidden"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-[#e7e4dc] lg:hidden"
         >
           <Icon name={mobileMenuOpen ? "close" : "menu"} />
         </button>
       </div>
       {mobileMenuOpen && (
-        <nav className="absolute left-0 right-0 top-full flex flex-col gap-5 border-b border-[#eae7e0] bg-[#fcfaf6] px-6 py-6 text-sm font-medium shadow-lg md:hidden">
-          <a href="/" onClick={closeMenu}>
-            Home
-          </a>
+        <nav aria-label="Mobile navigation" className="absolute left-0 right-0 top-full flex flex-col gap-4 border-b border-[#eae7e0] bg-[#fcfaf6] px-6 py-6 text-sm font-medium shadow-lg lg:hidden">
+          <Link to="/" onClick={closeMenu} className={linkClass("/")}>Home</Link>
+          <Link to="/trips" onClick={closeMenu} className={linkClass("/trips")}>
+            Explore Trips
+          </Link>
+          <Link to="/bookings" onClick={closeMenu} className={linkClass("/bookings")}>
+            My Bookings
+          </Link>
+          {dashboardHref && (
+            <Link to={dashboardHref} onClick={closeMenu} className={linkClass(dashboardHref)}>
+              Dashboard
+            </Link>
+          )}
           {user ? (
             <>
-              <a href="/bookings" onClick={closeMenu}>
-                My bookings
-              </a>
-              <a href="/notifications" onClick={closeMenu}>
-                Notifications
-              </a>
-              <span className="truncate text-[#686d64]">
-                {displayName}
-              </span>
-              <a
-                href="/profile"
+              <Link
+                to="/notifications"
                 onClick={closeMenu}
-                className="cursor-pointer rounded-md px-2 py-2 text-left transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
+                className="flex items-center gap-2 text-[#565a53]"
               >
-                Profile
-              </a>
-              {canApplyToHost && (
-                <a
-                  href="/operator-application"
-                  onClick={closeMenu}
-                  className="text-left text-[#315b47]"
-                >
-                  {operatorApplicationStatus === "Pending"
-                    ? "Application pending"
-                    : "Become a host"}
-                </a>
-              )}
-              <button
-                className="cursor-pointer rounded-md px-2 py-2 text-left transition-colors hover:text-[#315b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
-                onClick={() => setShowLogoutModal(true)}
-                type="button"
-              >
-                Log out
-              </button>
+                <Icon name="notifications" size={20} />
+                Notifications
+              </Link>
+              <details className="group w-fit">
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-[#ece8df] bg-white py-1 pl-1 pr-3 text-left shadow-sm [&::-webkit-details-marker]:hidden">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f1c875] text-[10px] font-bold text-[#5b4824]">
+                    {initials}
+                  </span>
+                  <span className="max-w-40 truncate text-xs font-semibold text-[#343a32]">
+                    {displayName}
+                  </span>
+                  <Icon
+                    name="chevronDown"
+                    size={17}
+                    className="text-[#7b8179] transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <div className="mt-2 flex w-52 flex-col rounded-xl border border-[#ece8df] bg-white p-1.5 shadow-sm">
+                  <Link
+                    to="/profile"
+                    onClick={closeMenu}
+                    className="rounded-lg px-3 py-2.5 text-sm text-[#424a40] hover:bg-[#f6f6f1]"
+                  >
+                    Profile settings
+                  </Link>
+                  {canApplyToHost && (
+                    <Link
+                      to="/operator-application"
+                      onClick={closeMenu}
+                      className="rounded-lg px-3 py-2.5 text-sm text-[#424a40] hover:bg-[#f6f6f1]"
+                    >
+                      {operatorApplicationStatus === "Pending"
+                        ? "Application pending"
+                        : "Become a host"}
+                    </Link>
+                  )}
+                  <button
+                    className="rounded-lg px-3 py-2.5 text-left text-sm text-[#a24a43] hover:bg-[#fff3ef]"
+                    onClick={() => setShowLogoutModal(true)}
+                    type="button"
+                  >
+                    Log out
+                  </button>
+                </div>
+              </details>
             </>
           ) : user === null ? (
             <>
@@ -261,11 +381,6 @@ function Navbar() {
               </button>
             </>
           ) : null}
-          <a href="/trips" onClick={closeMenu} className="w-fit">
-            <span className="inline-flex rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]">
-              Explore trips
-            </span>
-          </a>
         </nav>
       )}
       {signOutError && (
@@ -277,7 +392,9 @@ function Navbar() {
         </p>
       )}
       {authMode && (
-        <AuthModal initialMode={authMode} onClose={() => setAuthMode(null)} />
+        <Suspense fallback={null}>
+          <AuthModal initialMode={authMode} onClose={() => setAuthMode(null)} />
+        </Suspense>
       )}
       {showLogoutModal && (
         <LogoutModal

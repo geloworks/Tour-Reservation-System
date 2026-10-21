@@ -5,7 +5,8 @@ Firestore, plus an Express server for Stripe payments.
 
 ## Project layout
 
-- `src/app/` contains the application shell and manual route selection.
+- `src/app/` contains the application shell and React Router route definitions.
+- `src/main.jsx` is the browser entry point and mounts the app shell.
 - `src/pages/` contains customer, admin, staff, and authentication pages grouped
   by audience.
 - `src/components/common/` contains shared UI; `admin/`, `customer/`, and

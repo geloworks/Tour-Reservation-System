@@ -1,8 +1,12 @@
-const operatorApiUrl =
-  import.meta.env.VITE_STRIPE_SERVER_URL || "http://localhost:4242";
+import { stripeServerUrl } from "./stripePayments.js";
+
+const operatorApiUrl = stripeServerUrl;
 const OPERATOR_REQUEST_TIMEOUT_MS = 30000;
 
 async function operatorRequest(user, path, options = {}) {
+  if (!operatorApiUrl) {
+    throw new Error("VITE_STRIPE_SERVER_URL is not configured for this deployment.");
+  }
   const controller = new AbortController();
   let timeoutId;
   const timeout = new Promise((_, reject) => {
@@ -31,6 +35,12 @@ async function operatorRequest(user, path, options = {}) {
             "Content-Type": "application/json",
             ...options.headers,
           },
+        }).catch((error) => {
+          if (controller.signal.aborted) throw error;
+          throw new Error(
+            `Unable to reach the application server at ${operatorApiUrl}. Check that the Express server is running, VITE_STRIPE_SERVER_URL points to it, and FRONTEND_URL allows this site.`,
+            { cause: error },
+          );
         });
         const responseText = await response.text();
         let data;

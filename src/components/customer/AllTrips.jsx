@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import Icon from "../common/Icon.jsx";
 import TourCard from "./TourCard.jsx";
+import { getPackageStartingPrice } from "../../utils/packagePricing.js";
 
 function AllTrips({
   tours,
@@ -10,9 +12,10 @@ function AllTrips({
   onBook,
   onViewDetails,
 }) {
+  const { search } = useLocation();
   const [activeCategory, setActiveCategory] = useState("All trips");
   const [searchTerm, setSearchTerm] = useState(() =>
-    new URLSearchParams(window.location.search).get("search") || "",
+    new URLSearchParams(search).get("search") || "",
   );
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -46,7 +49,7 @@ function AllTrips({
     const matchesDate =
       (!startDate || (tourDate && tourDate >= startDate)) &&
       (!endDate || (tourDate && tourDate <= endDate));
-    const price = Number(tour.price);
+    const price = getPackageStartingPrice(tour);
     const matchesPrice =
       (minPriceValue === null && maxPriceValue === null) ||
       (Number.isFinite(price) &&
@@ -87,13 +90,13 @@ function AllTrips({
     >
       <div>
         <div>
-          <a
-            href="/"
+          <Link
+            to="/"
             className="mb-5 inline-flex items-center gap-2 text-[12px] font-semibold text-[#596b58] transition hover:text-[#315b47]"
           >
             <Icon name="arrowRight" size={15} className="rotate-180" />
             Back home
-          </a>
+          </Link>
           <div className="mb-3 text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
             Find your elsewhere
           </div>

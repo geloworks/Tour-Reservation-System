@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import logo from "../../assets/logo.jpg";
+import logo from "../../assets/logo-128.jpg";
 import { db } from "../../services/firebase/firebase.js";
 
 function Footer() {

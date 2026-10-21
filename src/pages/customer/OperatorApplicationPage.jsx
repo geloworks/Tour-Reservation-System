@@ -1,6 +1,7 @@
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
@@ -139,12 +140,12 @@ function OperatorApplicationPage() {
             <p className="mt-2 text-sm leading-6 text-[#686b64]">
               Your operator access is active. Open your workspace to manage tour packages and booking requests.
             </p>
-            <a
-              href="/staff"
+            <Link
+              to="/staff"
               className="mt-5 inline-flex rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white hover:bg-[#244936]"
             >
               Open operator workspace
-            </a>
+            </Link>
           </div>
         ) : applicationStatus === "Pending" && !submitted ? (
           <div className="mt-10 rounded-2xl border border-[#e3e9e3] bg-white p-6 sm:p-8">

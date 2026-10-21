@@ -82,18 +82,35 @@ function createAdminOperationsRouter({
         }
         if (
           booking.refundStatus === "succeeded" ||
-          booking.paymentStatus === "Refunded"
+          booking.paymentStatus === "Refunded" ||
+          booking.paymentStatus === "Partially refunded"
         ) {
           return response.status(409).json({ error: "This payment was already refunded." });
         }
 
+        const requestedRefundPercentage = Number(
+          booking.cancellationRefundPercentage,
+        );
+        const refundPercentage = Number.isFinite(requestedRefundPercentage)
+          ? Math.min(Math.max(requestedRefundPercentage, 0), 100)
+          : 100;
+        const refundAmount = Math.round(
+          Number(booking.amount) * 100 * refundPercentage / 100,
+        );
+        if (refundAmount < 1) {
+          return response.status(409).json({
+            error: "The booking policy does not provide a refundable amount.",
+          });
+        }
         const refund = await stripe.refunds.create(
           {
             payment_intent: booking.paymentIntentId,
+            ...(refundPercentage < 100 ? { amount: refundAmount } : {}),
             reason: "requested_by_customer",
             metadata: {
               bookingId,
               reviewedBy: request.firebaseUser.uid,
+              refundPercentage: String(refundPercentage),
             },
           },
           { idempotencyKey: `booking-refund-${bookingId}` },
@@ -107,7 +124,14 @@ function createAdminOperationsRouter({
           cancellationReviewedBy: request.firebaseUser.uid,
           refundId: refund.id,
           refundStatus: refund.status,
-          paymentStatus: refund.status === "succeeded" ? "Refunded" : "Refund pending",
+          refundPercentage,
+          refundedAmount: refundAmount / 100,
+          paymentStatus:
+            refund.status === "succeeded"
+              ? refundPercentage < 100
+                ? "Partially refunded"
+                : "Refunded"
+              : "Refund pending",
           refundedAt: refund.status === "succeeded" ? timestamp : null,
           updatedAt: timestamp,
         });
@@ -115,7 +139,14 @@ function createAdminOperationsRouter({
           bookingId,
           refundId: refund.id,
           refundStatus: refund.status,
-          paymentStatus: refund.status === "succeeded" ? "Refunded" : "Refund pending",
+          refundPercentage,
+          refundedAmount: refundAmount / 100,
+          paymentStatus:
+            refund.status === "succeeded"
+              ? refundPercentage < 100
+                ? "Partially refunded"
+                : "Refunded"
+              : "Refund pending",
         });
       } catch (error) {
         console.error("Unable to process booking refund:", error);

@@ -5,6 +5,7 @@ import {
   verifyPasswordResetCode,
 } from "firebase/auth";
 import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { deleteField, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../services/firebase/firebase.js";
 
@@ -23,13 +24,15 @@ const passwordRules = [
 ];
 
 function AuthAction() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [status, setStatus] = useState("loading");
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const params = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(location.search);
   const mode = params.get("mode");
   const code = params.get("oobCode");
 
@@ -67,7 +70,7 @@ function AuthAction() {
           );
           window.dispatchEvent(new Event("auth-profile-updated"));
           redirectTimer = window.setTimeout(() => {
-            window.location.replace("/");
+            navigate("/", { replace: true });
           }, 1800);
         }
       } catch (error) {
@@ -82,7 +85,7 @@ function AuthAction() {
     }
     processAction();
     return () => window.clearTimeout(redirectTimer);
-  }, [code, mode]);
+  }, [code, mode, navigate]);
 
   async function handleReset(event) {
     event.preventDefault();
@@ -187,12 +190,12 @@ function AuthAction() {
           </p>
         )}
         {status !== "loading" && (
-          <a
-            href="/"
+          <Link
+            to="/"
             className="mt-6 inline-block font-semibold text-[#315b47] underline-offset-4 hover:underline"
           >
             Return to elsewhere
-          </a>
+          </Link>
         )}
       </section>
     </main>

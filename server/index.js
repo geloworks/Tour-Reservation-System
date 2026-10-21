@@ -39,6 +39,7 @@ app.use(createStripeWebhookRouter({ admin, db, stripe }));
 app.use(express.json());
 app.use(
   createPaymentRouter({
+    admin,
     db,
     stripe,
     verifyFirebaseUser: verifyFirebaseUser(admin),

@@ -1,4 +1,5 @@
 import Icon from "../common/Icon.jsx";
+import { Link } from "react-router-dom";
 import TourCard from "./TourCard.jsx";
 
 function TourList({
@@ -46,12 +47,12 @@ function TourList({
             Not just somewhere to go. A reason to remember it.
           </p>
         </div>
-        <a
-          href="/trips"
+        <Link
+          to="/trips"
           className="hidden items-center gap-2 pb-1 text-[13px] font-semibold text-[#315b47] transition hover:gap-3 sm:flex"
         >
           See all trips <Icon name="arrowRight" size={17} />
-        </a>
+        </Link>
       </div>
 
       {isLoading ? (
@@ -80,12 +81,12 @@ function TourList({
           </p>
         </div>
       )}
-      <a
-        href="/trips"
+      <Link
+        to="/trips"
         className="mt-7 flex items-center justify-center gap-2 text-[13px] font-semibold text-[#315b47] sm:hidden"
       >
         See all trips <Icon name="arrowRight" size={17} />
-      </a>
+      </Link>
     </section>
   );
 }

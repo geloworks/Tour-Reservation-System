@@ -30,7 +30,8 @@ flowchart LR
 
 ```text
 src/
-  app/                 Application shell and manual route selection
+  app/                 Application shell and React Router route definitions
+  main.jsx             Browser entry point
   pages/
     customer/          Customer tours, bookings, and payment
     admin/             Admin page
@@ -53,6 +54,16 @@ server/
   routes/              PaymentIntent and webhook routes
   index.js             Express app setup and listener
 ```
+
+### Frontend loading
+
+- `src/app/App.jsx` lazy-loads route pages so admin, staff, and payment code is
+  not bundled into the customer page.
+- `src/main.jsx` mounts the app inside `BrowserRouter`; internal navigation
+  uses React Router so page changes do not reload the application.
+- Build output separates React and Firebase into stable vendor chunks for
+  browser caching. Customer-facing hero and logo assets are kept at display
+  size and resolution where practical.
 
 ## Responsibilities and trust boundaries
 
@@ -127,6 +138,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `GET` | `/` | Server health check |
 | `POST` | `/api/create-payment-intent` | Verify user, load price, create PaymentIntent |
+| `POST` | `/api/confirm-payment` | Verify a signed-in user's successful PaymentIntent and record the booking |
 | `POST` | `/api/stripe-webhook` | Verify Stripe event and create paid booking |
 
 ## Local development
@@ -186,4 +198,5 @@ origins. Configure a Stripe HTTPS webhook endpoint at
 
 Payment status and booking approval are distinct: a verified payment is stored
 as `paymentStatus: "Paid"`, while booking `status` remains `"Pending"` for staff
-review.
+review. The client confirms successful payments with the API; the webhook also
+records them idempotently as a fallback.

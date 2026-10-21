@@ -85,6 +85,7 @@ function createOperatorApplicationsRouter({
         const applicationReference = db
           .collection("operatorApplications")
           .doc(userId);
+        const activityReference = db.collection("activities").doc();
         await db.runTransaction(async (transaction) => {
           const [userSnapshot, applicationSnapshot] = await Promise.all([
             transaction.get(userReference),
@@ -130,6 +131,19 @@ function createOperatorApplicationsRouter({
             },
             { merge: true },
           );
+          transaction.create(activityReference, {
+            userId,
+            userName:
+              request.firebaseUser.name ||
+              userSnapshot.data().name ||
+              request.firebaseUser.email ||
+              "Unknown user",
+            userEmail:
+              request.firebaseUser.email || userSnapshot.data().email || "",
+            type: "operator_application_submitted",
+            description: `Submitted a tour operator application for ${application.businessName}`,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
         });
 
         return response.status(201).json({

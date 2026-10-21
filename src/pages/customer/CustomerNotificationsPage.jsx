@@ -6,6 +6,7 @@ import {
   where,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
@@ -176,12 +177,12 @@ function CustomerNotifications() {
                     >
                       {formatDate(updatedAt)}
                     </time>
-                    <a
-                      href="/bookings"
+                    <Link
+                      to="/bookings"
                       className="text-xs font-semibold text-[#315b47] hover:underline"
                     >
                       View my bookings
-                    </a>
+                    </Link>
                   </div>
                 </article>
               );

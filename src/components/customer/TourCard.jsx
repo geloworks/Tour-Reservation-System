@@ -1,5 +1,6 @@
 import Icon from "../common/Icon.jsx";
 import { peso } from "../../utils/formatters.js";
+import { getPackageStartingPrice } from "../../utils/packagePricing.js";
 
 function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
   return (
@@ -59,7 +60,9 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
             {tour.name}
           </h3>
           <div className="mt-2 text-[11px] text-[#81827b]">
-            {tour.days} <span className="px-1">·</span> Small group
+            {tour.days} {Number(tour.days) === 1 ? "day" : "days"}
+            <span className="px-1">·</span>
+            {tour.date || "Departure date to be announced"}
           </div>
         </div>
         <div className="shrink-0 text-right">
@@ -74,8 +77,8 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
             </div>
           )}
           <div className="mt-2 text-[13px] font-semibold">
-            {peso.format(Number(tour.price || 0))}
-            <span className="font-normal text-[#81827b]"> / person</span>
+            {peso.format(getPackageStartingPrice(tour))}
+            <span className="font-normal text-[#81827b]"> / adult</span>
           </div>
         </div>
       </div>
@@ -89,9 +92,11 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
       <button
         type="button"
         onClick={() => onBook(tour)}
-        className="mt-2 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
+        disabled={!tour.date}
+        title={!tour.date ? "The operator has not scheduled a departure yet." : undefined}
+        className="mt-2 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        Book this trip
+        {tour.date ? "Book this trip" : "Departure date to be announced"}
       </button>
     </article>
   );

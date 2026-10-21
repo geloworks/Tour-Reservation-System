@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Icon from "../common/Icon.jsx";
+import AdminPackageWizard from "../admin/AdminPackageWizard.jsx";
 import { Messages } from "../admin/AdminContent.jsx";
 import { getNearbyPlaces } from "../../services/places/opentripmap.js";
 import { peso } from "../../utils/formatters.js";
@@ -12,7 +12,7 @@ function EmptyState({ children }) {
   );
 }
 
-export function StaffDashboard({ destinations, packages, bookings }) {
+export function StaffDashboard({ packages, bookings }) {
   const pendingBookings = bookings.filter(
     (booking) => String(booking.status || "Pending").toLowerCase() === "pending",
   ).length;
@@ -20,8 +20,8 @@ export function StaffDashboard({ destinations, packages, bookings }) {
     ["approved", "confirmed"].includes(String(booking.status || "").toLowerCase()),
   );
   const cards = [
-    ["Allowed destinations", destinations.length],
     ["Tour packages", packages.length],
+    ["Pending package reviews", packages.filter((tourPackage) => tourPackage.status === "Pending").length],
     ["Booking requests", pendingBookings],
     ["Approved tours", new Set(approvedBookings.map((booking) => booking.packageId || booking.tourId)).size],
   ];
@@ -40,8 +40,177 @@ export function StaffDashboard({ destinations, packages, bookings }) {
   );
 }
 
+export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
+  const [search, setSearch] = useState("");
+  const [draftDates, setDraftDates] = useState({});
+  const [savingPackageId, setSavingPackageId] = useState(null);
+  const bookingsByPackage = new Map();
+  bookings.forEach((booking) => {
+    const packageId = booking.packageId || booking.tourId;
+    if (packageId) {
+      bookingsByPackage.set(
+        packageId,
+        (bookingsByPackage.get(packageId) || 0) + 1,
+      );
+    }
+  });
+  const [today] = useState(() => {
+    const now = new Date();
+    return [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
+  });
+  const filteredPackages = packages
+    .filter((tourPackage) =>
+      `${tourPackage.name || ""} ${tourPackage.place || ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+    )
+    .slice()
+    .sort((first, second) =>
+      String(first.date || "").localeCompare(String(second.date || ""))
+      || String(first.name || "").localeCompare(String(second.name || "")),
+    );
+
+  async function saveDeparture(tourPackage, date) {
+    setSavingPackageId(tourPackage.id);
+    try {
+      const saved = await onSaveDeparture(tourPackage, date);
+      if (saved) {
+        setDraftDates((current) => {
+          const next = { ...current };
+          delete next[tourPackage.id];
+          return next;
+        });
+      }
+    } finally {
+      setSavingPackageId(null);
+    }
+  }
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <h2 className="text-base font-semibold">Manage departures</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#7a8780]">
+            Set a departure date for each package you operate. Each package has one departure date.
+            Dates are locked after a booking is made.
+          </p>
+        </div>
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search your packages..."
+          aria-label="Search packages for departure management"
+          className="rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+        />
+      </div>
+
+      {filteredPackages.length ? (
+        <div className="overflow-x-auto rounded-xl border border-[#e3e9e3] bg-white">
+          <table className="w-full min-w-220 text-left text-sm">
+            <thead>
+              <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+                <th className="px-5 py-3">Package</th>
+                <th className="px-5 py-3">Departure date</th>
+                <th className="px-5 py-3">Schedule</th>
+                <th className="px-5 py-3">Bookings</th>
+                <th className="px-5 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredPackages.map((tourPackage) => {
+                const bookingCount = bookingsByPackage.get(tourPackage.id) || 0;
+                const date = draftDates[tourPackage.id] ?? String(tourPackage.date || "").slice(0, 10);
+                const hasChanged = date !== String(tourPackage.date || "").slice(0, 10);
+                const unavailable = ["Archived", "Rejected"].includes(tourPackage.status);
+                const locked = bookingCount > 0;
+                const saving = savingPackageId === tourPackage.id;
+
+                return (
+                  <tr key={tourPackage.id} className="border-b border-[#edf0eb] last:border-0">
+                    <td className="px-5 py-4">
+                      <p className="font-semibold">{tourPackage.name || "Unnamed package"}</p>
+                      <p className="mt-1 text-xs text-[#718078]">{tourPackage.place || "Location not specified"}</p>
+                    </td>
+                    <td className="px-5 py-4">
+                      <input
+                        type="date"
+                        min={today}
+                        value={date}
+                        disabled={unavailable || locked || saving}
+                        onChange={(event) =>
+                          setDraftDates((current) => ({
+                            ...current,
+                            [tourPackage.id]: event.target.value,
+                          }))
+                        }
+                        aria-label={`Departure date for ${tourPackage.name || "package"}`}
+                        className="rounded-lg border border-[#dfe7df] bg-white px-3 py-2 text-sm disabled:bg-[#f2f4f1] disabled:text-[#8b958d]"
+                      />
+                    </td>
+                    <td className="px-5 py-4">
+                      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${date ? "bg-[#edf5ee] text-[#315b47]" : "bg-[#fff4e5] text-[#94621b]"}`}>
+                        {date ? "Scheduled" : "Needs scheduling"}
+                      </span>
+                      {unavailable && (
+                        <p className="mt-1 text-[11px] text-[#a24a43]">{tourPackage.status}</p>
+                      )}
+                      {locked && (
+                        <p className="mt-1 max-w-44 text-[11px] text-[#718078]">
+                          Date locked because this package has bookings.
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-5 py-4">{bookingCount}</td>
+                    <td className="px-5 py-4">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={!hasChanged || unavailable || locked || saving}
+                          onClick={() => saveDeparture(tourPackage, date)}
+                          className="rounded-lg bg-[#315b47] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {saving ? "Saving..." : date ? "Save date" : "Remove date"}
+                        </button>
+                        {date && !locked && !unavailable && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => setDraftDates((current) => ({
+                              ...current,
+                              [tourPackage.id]: "",
+                            }))}
+                            className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#718078] disabled:opacity-40"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState>
+          {packages.length
+            ? "No packages match your search."
+            : "No assigned or operated packages are available to schedule."}
+        </EmptyState>
+      )}
+    </section>
+  );
+}
+
 export function StaffTourPackages({
-  destinations,
+  categories,
+  user,
   packages,
   bookings,
   reviews,
@@ -50,7 +219,7 @@ export function StaffTourPackages({
   onDeletePackage,
 }) {
   const [search, setSearch] = useState("");
-  const [selectedDestination, setSelectedDestination] = useState(null);
+  const [showPackageWizard, setShowPackageWizard] = useState(false);
   const [editingPackage, setEditingPackage] = useState(null);
   const [pendingDeletion, setPendingDeletion] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -60,8 +229,8 @@ export function StaffTourPackages({
     if (!packageId) return;
     bookingCounts.set(packageId, (bookingCounts.get(packageId) || 0) + 1);
   });
-  const filteredDestinations = destinations.filter((destination) =>
-    `${destination.name} ${destination.place} ${destination.category}`
+  const filteredPackages = packages.filter((tourPackage) =>
+    `${tourPackage.name || ""} ${tourPackage.place || ""} ${tourPackage.category || ""}`
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
@@ -69,61 +238,28 @@ export function StaffTourPackages({
   return (
     <div className="space-y-8">
       <section>
-        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row">
+        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
-            <h2 className="text-base font-semibold">Approved destinations</h2>
-            <p className="mt-1 text-sm text-[#7a8780]">Choose a destination to build a tour package.</p>
+            <h2 className="text-base font-semibold">Your tour packages</h2>
+            <p className="mt-1 text-sm text-[#7a8780]">Create and submit packages for admin approval.</p>
           </div>
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search destinations..."
-            aria-label="Search destinations"
-            className="rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
-          />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search packages..."
+              aria-label="Search packages"
+              className="rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPackageWizard(true)}
+              className="rounded-xl bg-[#315b47] px-5 py-3 text-sm font-semibold text-white hover:bg-[#244936]"
+            >
+              Create tour package
+            </button>
+          </div>
         </div>
-        {filteredDestinations.length ? (
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredDestinations.map((destination) => (
-              <button
-                key={destination.id}
-                type="button"
-                onClick={() => setSelectedDestination(destination)}
-                className="group overflow-hidden rounded-xl border border-[#e3e9e3] bg-white text-left transition hover:border-[#9bac98] hover:shadow-md"
-              >
-                {destination.image ? (
-                  <img src={destination.image} alt={destination.imageAlt || destination.name} loading="lazy" className="aspect-[1.6/1] w-full object-cover transition duration-500 group-hover:scale-[1.02]" />
-                ) : (
-                  <div className="flex aspect-[1.6/1] items-center justify-center bg-[#e8eee7] font-serif text-2xl text-[#315b47]">
-                    {destination.place}
-                  </div>
-                )}
-                <span className="block p-4">
-                  <span className="text-[10px] font-semibold uppercase tracking-[1.5px] text-[#71866f]">
-                    {destination.category || "Destination"}
-                  </span>
-                  <span className="mt-1 block font-serif text-xl text-[#20231f]">{destination.name}</span>
-                  <span className="mt-1 flex items-center justify-between text-sm text-[#7a7b75]">
-                    {destination.place}
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#315b47]">
-                      Build package <Icon name="arrowRight" size={15} />
-                    </span>
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <EmptyState>
-            {destinations.length
-              ? "No approved destinations match your search."
-              : "There are no admin-approved destinations yet."}
-          </EmptyState>
-        )}
-      </section>
-
-      <section>
-        <h2 className="mb-4 text-base font-semibold">Your packages</h2>
         {packages.length ? (
           <div className="overflow-x-auto rounded-xl border border-[#e3e9e3] bg-white">
             <table className="w-full min-w-225 text-left text-sm">
@@ -140,7 +276,7 @@ export function StaffTourPackages({
                 </tr>
               </thead>
               <tbody>
-                {packages.map((tourPackage) => (
+                {filteredPackages.map((tourPackage) => (
                   <tr key={tourPackage.id} className="border-b border-[#edf0eb] last:border-0">
                     <td className="px-5 py-4">
                       <p className="font-semibold">{tourPackage.name}</p>
@@ -182,30 +318,38 @@ export function StaffTourPackages({
             </table>
           </div>
         ) : (
-          <EmptyState>No packages have been created yet.</EmptyState>
+          <EmptyState>
+            {packages.length
+              ? "No packages match your search."
+              : "You have not created any packages yet."}
+          </EmptyState>
         )}
       </section>
 
-      {selectedDestination && (
-        <PackageModal
-          destination={selectedDestination}
-          onClose={() => setSelectedDestination(null)}
-          onSave={async (packageData) => {
-            const saved = await onCreatePackage(packageData);
-            if (saved) setSelectedDestination(null);
-            return saved;
+      {showPackageWizard && (
+        <AdminPackageWizard
+          categories={categories}
+          operatorMode
+          currentOperator={{
+            id: user.uid,
+            name: user.displayName || user.email || "Tour operator",
+            email: user.email || "",
           }}
+          onClose={() => setShowPackageWizard(false)}
+          onSave={onCreatePackage}
         />
       )}
       {editingPackage && (
-        <PackageModal
-          key={editingPackage.id}
-          destination={{
-            ...destinations.find((item) => item.id === editingPackage.destinationId),
-            ...editingPackage,
-            id: editingPackage.destinationId || "",
-          }}
+        <AdminPackageWizard
+          key={`edit-${editingPackage.id}`}
+          categories={categories}
+          operatorMode
           initialPackage={editingPackage}
+          currentOperator={{
+            id: user.uid,
+            name: user.displayName || user.email || "Tour operator",
+            email: user.email || "",
+          }}
           onClose={() => setEditingPackage(null)}
           onSave={async (packageData) => {
             const saved = await onUpdatePackage(editingPackage, packageData);
@@ -322,15 +466,18 @@ export function StaffTourPackages({
   );
 }
 
-function PackageModal({ destination, initialPackage, onClose, onSave }) {
+export function PackageModal({ destination, initialPackage, onClose, onSave }) {
   const [itineraries, setItineraries] = useState(() =>
     initialPackage?.itineraries?.length
       ? initialPackage.itineraries.map((item) => ({
+          day: String(item.day ?? "1"),
           landmark: item.landmark || "",
           hours: String(item.hours ?? ""),
           minutes: String(item.minutes ?? ""),
+          duration: item.duration || "",
+          notes: item.notes || "",
         }))
-      : [{ landmark: "", hours: "", minutes: "" }],
+      : [{ day: "1", landmark: "", hours: "", minutes: "", duration: "", notes: "" }],
   );
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [placesLoading, setPlacesLoading] = useState(false);
@@ -410,9 +557,11 @@ function PackageModal({ destination, initialPackage, onClose, onSave }) {
     if (itineraries.some((item) => {
       const hours = Number(item.hours || 0);
       const minutes = Number(item.minutes || 0);
-      return !Number.isInteger(hours) || hours < 0
-        || !Number.isInteger(minutes) || minutes < 0 || minutes > 59
-        || hours + minutes === 0;
+      return item.duration
+        ? false
+        : !Number.isInteger(hours) || hours < 0
+          || !Number.isInteger(minutes) || minutes < 0 || minutes > 59
+          || hours + minutes === 0;
     })) {
       setError("Each stop needs a valid duration; hours must be whole numbers and minutes must be from 0 to 59.");
       return;
@@ -436,9 +585,12 @@ function PackageModal({ destination, initialPackage, onClose, onSave }) {
         days,
         capacity,
         itineraries: itineraries.map((item) => ({
+          day: Number(item.day || 1),
           landmark: item.landmark.trim(),
           hours: Number(item.hours || 0),
           minutes: Number(item.minutes || 0),
+          duration: item.duration || "",
+          notes: item.notes || "",
         })),
       });
       if (!saved) setError("We could not save the package. Please try again.");

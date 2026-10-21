@@ -8,6 +8,7 @@ import {
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import AllTrips from "../../components/customer/AllTrips.jsx";
 import Footer from "../../components/customer/Footer.jsx";
 import Hero from "../../components/customer/Hero.jsx";
@@ -17,8 +18,10 @@ import Navbar from "../../components/customer/Navbar.jsx";
 import StorySection from "../../components/customer/StorySection.jsx";
 import TourGallery from "../../components/customer/TourGallery.jsx";
 import TourList from "../../components/customer/TourList.jsx";
+import { recordActivity } from "../../services/firebase/activity.js";
 import { auth, db } from "../../services/firebase/firebase.js";
 import { peso } from "../../utils/formatters.js";
+import { calculatePackageTotal, getPackageStartingPrice } from "../../utils/packagePricing.js";
 import {
   getNearbyPlaces,
   getPlaceDetails,
@@ -30,10 +33,11 @@ function reviewDate(review) {
 }
 
 function Customer() {
-  const isTripsPage = window.location.pathname === "/trips";
-  const tourPathMatch = window.location.pathname.match(/^\/tour\/([^/]+)$/);
-  const isTourPage = Boolean(tourPathMatch);
-  const tourId = tourPathMatch?.[1] || "";
+  const { pathname } = useLocation();
+  const { tourId = "" } = useParams();
+  const navigate = useNavigate();
+  const isTripsPage = pathname === "/trips";
+  const isTourPage = pathname.startsWith("/tour/");
   const [savedTours, setSavedTours] = useState([]);
   const [firestoreTours, setFirestoreTours] = useState([]);
   const [isLoadingTours, setIsLoadingTours] = useState(true);
@@ -51,7 +55,9 @@ function Customer() {
   const [isLoadingPlaceDetails, setIsLoadingPlaceDetails] = useState(false);
   const [placeDetailsError, setPlaceDetailsError] = useState("");
   const publicTours = useMemo(
-    () => firestoreTours.filter((tour) => !tour.status || tour.status === "Active"),
+    () => firestoreTours.filter(
+      (tour) => !tour.status || tour.status === "Active",
+    ),
     [firestoreTours],
   );
 
@@ -131,6 +137,13 @@ function Customer() {
         status: "Open",
         createdAt: serverTimestamp(),
       });
+      void recordActivity(
+        user,
+        "review_reported",
+        `Reported a review for ${detailsTour?.name || "a tour"}`,
+      ).catch((activityError) =>
+        console.error("Unable to record review report activity:", activityError),
+      );
       setReportedReviewIds((current) => [...current, review.id]);
       setReportingReviewId(null);
       setReviewReportMessage("Thank you. Your report has been sent to the admin team.");
@@ -210,7 +223,7 @@ function Customer() {
   ]);
 
   function handleViewDetails(tour) {
-    window.location.href = `/tour/${tour.id}`;
+    navigate(`/tour/${tour.id}`);
   }
 
   function toggleSaved(id) {
@@ -223,6 +236,10 @@ function Customer() {
 
   function handleBook(tour) {
     setBookingError("");
+    if (!tour.date) {
+      setBookingError("The operator has not scheduled a departure for this package yet.");
+      return;
+    }
     if (!user) {
       window.dispatchEvent(
         new CustomEvent("open-auth", { detail: { mode: "login" } }),
@@ -237,8 +254,20 @@ function Customer() {
     if (!bookingTour || !user) return;
     setBookingError("");
     const form = new FormData(event.currentTarget);
-    const guests = Number(form.get("guests"));
-    const amount = Number(bookingTour.price || 0) * guests;
+    const usesAgePricing = Number.isFinite(Number(bookingTour.adultPrice));
+    const adults = usesAgePricing ? Number(form.get("adults")) : 0;
+    const children = usesAgePricing ? Number(form.get("children") || 0) : 0;
+    const guests = usesAgePricing ? adults + children : Number(form.get("guests"));
+    const amount = usesAgePricing
+      ? calculatePackageTotal(bookingTour, adults, children)
+      : Number(bookingTour.price || 0) * guests;
+    if (
+      usesAgePricing
+      && (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0)
+    ) {
+      setBookingError("Enter whole-number adult and child counts.");
+      return;
+    }
     if (!Number.isInteger(guests) || guests < 1 || guests > 20) {
       setBookingError("Choose between 1 and 20 guests.");
       return;
@@ -258,12 +287,16 @@ function Customer() {
           place: bookingTour.place || "",
           tourDate: bookingTour.date || "",
           guests,
+          ...(usesAgePricing ? { adults, children } : {}),
           amount,
+          cancellationPolicy: bookingTour.cancellationPolicy || "",
+          cancellationRefundPercentage:
+            Number(bookingTour.cancellationRefundPercentage) || null,
           notes: String(form.get("notes") || "").trim(),
         }),
       );
       setBookingTour(null);
-      window.location.href = "/payment";
+      navigate("/payment");
     } catch (error) {
       console.error("Unable to save booking payment draft:", error);
       setBookingError("We could not prepare your payment. Please try again.");
@@ -317,13 +350,13 @@ function Customer() {
           ? "mx-auto max-w-6xl px-5 pb-24 pt-5 sm:px-8 sm:pt-7 lg:px-14"
           : "fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/45 px-5 py-8"}>
           {isTourPage && (
-            <a
-              href="/trips"
+            <Link
+              to="/trips"
               className="mb-5 inline-flex items-center gap-2 text-xs font-semibold text-[#596b58] transition hover:text-[#315b47]"
             >
               <Icon name="arrowRight" size={15} className="rotate-180" />
               Back to trips
-            </a>
+            </Link>
           )}
           <section
             role={isTourPage ? undefined : "dialog"}
@@ -356,7 +389,7 @@ function Customer() {
                 aria-label="Close tour details"
                 onClick={() => {
                   if (isTourPage) {
-                    window.location.href = "/trips";
+                    navigate("/trips");
                   } else {
                     setDetailsTour(null);
                   }
@@ -369,7 +402,7 @@ function Customer() {
             {isTourPage && (
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[#dfe7df] py-5 px-1 text-sm text-[#7a7b75] lg:px-2">
                 <span>{detailsTour.days || 1} {(detailsTour.days || 1) === 1 ? "day" : "days"}</span>
-                <span className="font-semibold text-[#20231f]">{peso.format(Number(detailsTour.price || 0))} <span className="font-normal text-[#7a7b75]">/ person</span></span>
+                <span className="font-semibold text-[#20231f]">{peso.format(getPackageStartingPrice(detailsTour))} <span className="font-normal text-[#7a7b75]">/ adult</span></span>
                 {Number.isFinite(reviewAverage) && <span className="text-[#8a6838]">★ {reviewAverage.toFixed(1)} rating</span>}
               </div>
             )}
@@ -384,13 +417,30 @@ function Customer() {
                   <ol className="mt-4 space-y-3">
                     {detailsTour.itineraries.map((stop, index) => (
                       <li key={`${stop.landmark}-${index}`} className="flex items-start justify-between gap-4 border-b border-[#e4e2db] pb-3 text-sm">
-                        <span><span className="mr-2 text-xs font-semibold text-[#71866f]">{String(index + 1).padStart(2, "0")}</span>{stop.landmark}</span>
+                        <span>
+                          <span className="mr-2 text-xs font-semibold text-[#71866f]">
+                            {stop.day ? `Day ${stop.day}` : String(index + 1).padStart(2, "0")}
+                          </span>
+                          {stop.landmark}
+                          {stop.notes && <span className="mt-1 block text-xs text-[#7a7b75]">{stop.notes}</span>}
+                        </span>
                         <span className="shrink-0 text-xs text-[#7a7b75]">
-                          {[stop.hours ? `${stop.hours}h` : "", stop.minutes ? `${stop.minutes}m` : ""].filter(Boolean).join(" ")}
+                          {stop.duration || [stop.hours ? `${stop.hours}h` : "", stop.minutes ? `${stop.minutes}m` : ""].filter(Boolean).join(" ")}
                         </span>
                       </li>
                     ))}
                   </ol>
+                </section>
+              )}
+              {(detailsTour.description || detailsTour.inclusions?.length || detailsTour.exclusions?.length || detailsTour.rules || detailsTour.cancellationPolicy) && (
+                <section className="mb-7 space-y-5 rounded-xl border border-[#e4e2db] bg-white p-5">
+                  {detailsTour.description && <div><h3 className="font-serif text-2xl">About this trip</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#59635b]">{detailsTour.description}</p></div>}
+                  {detailsTour.inclusions?.length > 0 && <div><h4 className="text-xs font-semibold uppercase tracking-wide text-[#315b47]">Inclusions</h4><ul className="mt-2 list-inside list-disc text-sm leading-6 text-[#59635b]">{detailsTour.inclusions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+                  {detailsTour.exclusions?.length > 0 && <div><h4 className="text-xs font-semibold uppercase tracking-wide text-[#a24a43]">Exclusions</h4><ul className="mt-2 list-inside list-disc text-sm leading-6 text-[#59635b]">{detailsTour.exclusions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+                  {detailsTour.rules?.ageLimit && <p className="text-sm text-[#59635b]"><strong>Age limits:</strong> {detailsTour.rules.ageLimit}</p>}
+                  {detailsTour.rules?.whatToBring?.length > 0 && <p className="text-sm text-[#59635b]"><strong>What to bring:</strong> {detailsTour.rules.whatToBring.join(", ")}</p>}
+                  {detailsTour.cancellationPolicy && <p className="text-sm text-[#59635b]"><strong>Cancellation policy:</strong> {detailsTour.cancellationPolicy} ({detailsTour.cancellationRefundPercentage}% refund)</p>}
+                  {detailsTour.meetingPoint?.name && <p className="text-sm text-[#59635b]"><strong>Meeting point:</strong> {detailsTour.meetingPoint.name}{detailsTour.meetingPoint.country ? `, ${detailsTour.meetingPoint.country}` : ""}</p>}
                 </section>
               )}
               <section className="mb-7 rounded-xl border border-[#e4e2db] bg-white p-5">
@@ -528,7 +578,7 @@ function Customer() {
                   <p className="mt-3 text-sm leading-6 text-[#dce9dc]">Reserve your spot and start planning your next memorable escape.</p>
                   <div className="mt-6 border-t border-white/20 pt-5">
                     <p className="text-xs text-[#cfe0cf]">From</p>
-                    <p className="mt-1 text-2xl font-semibold">{peso.format(Number(detailsTour.price || 0))}<span className="ml-1 text-sm font-normal text-[#cfe0cf]">/ person</span></p>
+                    <p className="mt-1 text-2xl font-semibold">{peso.format(getPackageStartingPrice(detailsTour))}<span className="ml-1 text-sm font-normal text-[#cfe0cf]">/ adult</span></p>
                   </div>
                   <button
                     type="button"
@@ -536,9 +586,10 @@ function Customer() {
                       setDetailsTour(null);
                       handleBook(detailsTour);
                     }}
-                    className="mt-6 w-full rounded-full bg-white px-5 py-3.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef4ed]"
+                    disabled={!detailsTour.date}
+                    className="mt-6 w-full rounded-full bg-white px-5 py-3.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef4ed] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Book this trip
+                    {detailsTour.date ? "Book this trip" : "Departure date to be announced"}
                   </button>
                 </aside>
               )}
@@ -549,9 +600,10 @@ function Customer() {
                 setDetailsTour(null);
                 handleBook(detailsTour);
               }}
-              className="mt-7 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936]"
+              disabled={!detailsTour.date}
+              className="mt-7 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Book this trip
+              {detailsTour.date ? "Book this trip" : "Departure date to be announced"}
             </button>}
           </section>
         </div>
@@ -587,18 +639,28 @@ function Customer() {
               </button>
             </div>
             <form onSubmit={handleBookingSubmit} className="mt-7 space-y-5">
-              <label className="block text-sm font-medium">
-                Number of guests
-                <input
-                  name="guests"
-                  type="number"
-                  min="1"
-                  max="20"
-                  defaultValue="1"
-                  required
-                  className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#66816c]"
-                />
-              </label>
+              {Number.isFinite(Number(bookingTour.adultPrice)) ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-medium">
+                    Adults
+                    <input name="adults" type="number" min="1" max="20" step="1" defaultValue="1" required className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#66816c]" />
+                    <span className="mt-1 block text-xs text-[#7a7b75]">{peso.format(Number(bookingTour.adultPrice))} each</span>
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Children
+                    <input name="children" type="number" min="0" max="19" step="1" defaultValue="0" className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#66816c]" />
+                    <span className="mt-1 block text-xs text-[#7a7b75]">{peso.format(Number(bookingTour.childPrice ?? bookingTour.adultPrice))} each</span>
+                  </label>
+                  <p className="text-xs text-[#7a7b75] sm:col-span-2">
+                    Fees and discounts are included in the final total. Price preview for 2 adults + 1 child: {peso.format(calculatePackageTotal(bookingTour, 2, 1))}.
+                  </p>
+                </div>
+              ) : (
+                <label className="block text-sm font-medium">
+                  Number of guests
+                  <input name="guests" type="number" min="1" max="20" defaultValue="1" required className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#66816c]" />
+                </label>
+              )}
               <label className="block text-sm font-medium">
                 Notes (optional)
                 <textarea
@@ -612,9 +674,9 @@ function Customer() {
                 <span className="text-sm text-[#7a7b75]">
                   Price:{" "}
                   <strong className="text-base text-[#20231f]">
-                    {peso.format(Number(bookingTour.price || 0))}
+                    {peso.format(getPackageStartingPrice(bookingTour))}
                   </strong>{" "}
-                  / guest
+                  / adult
                 </span>
                 <button
                   type="submit"

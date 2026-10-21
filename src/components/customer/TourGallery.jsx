@@ -6,6 +6,11 @@ function TourGallery({ tour }) {
     tour.image
       ? { src: tour.image, alt: tour.imageAlt || tour.name, label: tour.name }
       : null,
+    ...(tour.gallery || []).map((image) => ({
+      src: image.src || image,
+      alt: image.alt || tour.name,
+      label: image.label || tour.name,
+    })),
     ...(tour.itineraries || [])
       .filter((stop) => stop.image)
       .map((stop) => ({

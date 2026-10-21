@@ -1,15 +1,17 @@
 import {
   addDoc,
   collection,
-  deleteDoc,
   deleteField,
   doc,
+  getDocs,
   onSnapshot,
+  query,
   serverTimestamp,
   updateDoc,
+  where,
   writeBatch,
 } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
 import AdminHeader from "../../components/admin/AdminHeader.jsx";
 import AdminSidebar from "../../components/admin/AdminSidebar.jsx";
@@ -42,24 +44,44 @@ const sections = [
   "Bookings",
   "Schedule Oversight",
   "Cancellation & Refunds",
-  "Sales",
+  "Sales & Earnings",
   "Settings",
 ];
+
+function splitIntoChunks(items, size) {
+  const chunks = [];
+  for (let index = 0; index < items.length; index += size) {
+    chunks.push(items.slice(index, index + size));
+  }
+  return chunks;
+}
+
+async function loadDocumentsByIds(collectionName, field, ids) {
+  const groups = await Promise.all(
+    splitIntoChunks(ids, 30).map((idGroup) =>
+      getDocs(
+        query(
+          collection(db, collectionName),
+          where(field, "in", idGroup),
+        ),
+      ),
+    ),
+  );
+  return groups.flatMap((snapshot) => snapshot.docs);
+}
 
 function Admin() {
   const [section, setSection] = useState("Dashboard");
   const [data, setData] = useState({
-    tours: [],
     tourPackages: [],
+    categories: [],
     users: [],
     bookings: [],
     activities: [],
     reviews: [],
     reviewReports: [],
   });
-  const [editingTour, setEditingTour] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
-  const [showTourModal, setShowTourModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [loading, setLoading] = useState(true);
@@ -71,24 +93,10 @@ function Admin() {
   const [updatingApplicationUserId, setUpdatingApplicationUserId] = useState(null);
 
   useEffect(() => {
-    const unsubscribers = ["tours", "tourPackages", "users", "bookings", "activities", "reviews", "reviewReports"].map((name) =>
+    const unsubscribers = ["tourPackages", "users", "bookings", "activities", "reviews", "reviewReports"].map((name) =>
       onSnapshot(
         collection(db, name),
         (snapshot) => {
-          if (name === "tours") {
-            snapshot.docs.forEach((tourDocument) => {
-              const tour = tourDocument.data();
-              if (["price", "date", "days"].some((field) => field in tour)) {
-                void updateDoc(tourDocument.ref, {
-                  price: deleteField(),
-                  date: deleteField(),
-                  days: deleteField(),
-                }).catch((error) =>
-                  console.error("Unable to remove legacy tour package fields:", error),
-                );
-              }
-            });
-          }
           setData((current) => ({
             ...current,
             [name]: snapshot.docs.map((item) => ({
@@ -107,10 +115,29 @@ function Admin() {
         },
       ),
     );
-    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+    const categoriesUnsubscribe = onSnapshot(
+      collection(db, "categories"),
+      (snapshot) => {
+        setData((current) => ({
+          ...current,
+          categories: snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          })),
+        }));
+      },
+      (error) => {
+        console.error("Unable to load tour categories:", error);
+        setErrorMessage("Unable to load tour categories. Check your Firestore rules.");
+      },
+    );
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+      categoriesUnsubscribe();
+    };
   }, []);
 
-  async function refreshOperatorApplications() {
+  const refreshOperatorApplications = useCallback(async () => {
     if (!auth.currentUser) return;
     try {
       const applications = await loadOperatorApplications(auth.currentUser);
@@ -124,13 +151,14 @@ function Admin() {
     } finally {
       setIsLoadingApplications(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
+    if (section !== "Operator Management") return undefined;
     void Promise.resolve().then(refreshOperatorApplications);
     const intervalId = window.setInterval(refreshOperatorApplications, 30000);
     return () => window.clearInterval(intervalId);
-  }, []);
+  }, [section, refreshOperatorApplications]);
 
   async function reviewApplication(application, decision) {
     setUpdatingApplicationUserId(application.userId);
@@ -169,79 +197,200 @@ function Admin() {
     );
   }
 
-  async function saveTour(event) {
-    event.preventDefault();
+  async function createAdminPackage(packageDetails) {
     setErrorMessage("");
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    const imageUrl = String(form.get("image") || "").trim();
-    const missingField = ["name", "place", "category"].find((field) =>
-      !String(form.get(field) || "").trim(),
-    );
-    if (missingField) {
-      setErrorMessage(
-        `Please complete the ${missingField} field before creating the tour.`,
-      );
-      return false;
-    }
-    if (!editingTour && !imageUrl) {
-      setErrorMessage("Please enter an image URL before creating the tour.");
-      return false;
-    }
-    const tour = {
-      name: form.get("name"),
-      place: form.get("place"),
-      category: form.get("category"),
-      image: imageUrl || editingTour?.image || "",
-      updatedAt: serverTimestamp(),
-    };
-
     try {
-      tour.imageAlt = form.get("name");
-
-      if (editingTour)
-        await updateDoc(doc(db, "tours", editingTour.id), {
-          ...tour,
-          price: deleteField(),
-          date: deleteField(),
-          days: deleteField(),
-        });
-      else
-        await addDoc(collection(db, "tours"), {
-          ...tour,
-          createdAt: serverTimestamp(),
-        });
+      await addDoc(collection(db, "tourPackages"), {
+        ...packageDetails,
+        date: "",
+        scheduleStatus: "Unscheduled",
+        status: "Active",
+        createdBy: auth.currentUser.uid,
+        createdByName: auth.currentUser.displayName || auth.currentUser.email || "Admin",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
       logAdminActivity(
-        editingTour ? "tour_updated" : "tour_created",
-        `${editingTour ? "Updated" : "Created"} tour: ${tour.name}`,
+        "tour_package_created",
+        `Created and published package: ${packageDetails.name} for ${packageDetails.assignedOperatorName}`,
       );
-      setEditingTour(null);
-      formElement.reset();
       return true;
     } catch (error) {
-      console.error("Unable to save tour:", error);
-      const message =
+      console.error("Unable to create admin tour package:", error);
+      setErrorMessage(
         error?.code === "permission-denied"
-          ? "Unable to save the tour. Check your Firestore rules."
-          : "Unable to save the tour. Check the browser console for details.";
-      setErrorMessage(message);
+          ? "Unable to create this package. Check your Firestore rules."
+          : "Unable to create this package. Please try again.",
+      );
       return false;
     }
   }
 
-  async function deleteTour(id) {
+  async function addTourCategory(name) {
+    const normalizedName = name.trim().toLocaleLowerCase();
+    if (data.categories.some((category) =>
+      String(
+        category.name
+        || category.label
+        || category.title
+        || category.categoryName
+        || category.category
+        || "",
+      ).trim().toLocaleLowerCase() === normalizedName,
+    )) {
+      return false;
+    }
     try {
-      await deleteDoc(doc(db, "tours", id));
-      const deletedTour = data.tours.find((tour) => tour.id === id);
-      logAdminActivity(
-        "tour_deleted",
-        `Deleted tour: ${deletedTour?.name || id}`,
-      );
+      await addDoc(collection(db, "categories"), {
+        name: name.trim(),
+        active: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      logAdminActivity("tour_category_created", `Added tour category: ${name.trim()}`);
+      return true;
     } catch (error) {
-      console.error("Unable to delete tour:", error);
-      setErrorMessage(
-        "Unable to delete the tour. Check your Firestore permissions.",
+      console.error("Unable to add tour category:", error);
+      return false;
+    }
+  }
+
+  async function updateTourCategory(category, name) {
+    const normalizedName = name.trim().toLocaleLowerCase();
+    if (data.categories.some((item) =>
+      item.id !== category.id
+      && String(
+        item.name
+        || item.label
+        || item.title
+        || item.categoryName
+        || item.category
+        || "",
+      ).trim().toLocaleLowerCase() === normalizedName,
+    )) {
+      return false;
+    }
+
+    const oldName = String(
+      category.name
+      || category.label
+      || category.title
+      || category.categoryName
+      || category.category
+      || "",
+    ).trim();
+    try {
+      const packagesWithCategory = await Promise.all([
+        getDocs(query(collection(db, "tourPackages"), where("categoryId", "==", category.id))),
+        getDocs(query(collection(db, "tourPackages"), where("category", "==", oldName))),
+      ]);
+      const references = new Map();
+      packagesWithCategory.forEach((snapshot) =>
+        snapshot.docs.forEach((tourDocument) => {
+          const tourCategoryId = tourDocument.data().categoryId;
+          if (!tourCategoryId || tourCategoryId === category.id) {
+            references.set(tourDocument.ref.path, tourDocument.ref);
+          }
+        }),
       );
+      const updates = [...references.values()];
+      for (const referenceGroup of splitIntoChunks(updates, 450)) {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "categories", category.id), {
+          name: name.trim(),
+          updatedAt: serverTimestamp(),
+        });
+        referenceGroup.forEach((reference) =>
+          batch.update(reference, {
+            category: name.trim(),
+            categoryId: category.id,
+            updatedAt: serverTimestamp(),
+          }),
+        );
+        await batch.commit();
+      }
+      if (!updates.length) {
+        await updateDoc(doc(db, "categories", category.id), {
+          name: name.trim(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      logAdminActivity(
+        "tour_category_updated",
+        `Renamed tour category: ${oldName} to ${name.trim()}`,
+      );
+      return true;
+    } catch (error) {
+      console.error("Unable to rename tour category:", error);
+      return false;
+    }
+  }
+
+  async function setTourCategoryActive(category, active) {
+    try {
+      await updateDoc(doc(db, "categories", category.id), {
+        active,
+        updatedAt: serverTimestamp(),
+      });
+      logAdminActivity(
+        active ? "tour_category_activated" : "tour_category_deactivated",
+        `${active ? "Activated" : "Deactivated"} tour category: ${category.name || category.label || category.id}`,
+      );
+      return true;
+    } catch (error) {
+      console.error("Unable to update tour category:", error);
+      return false;
+    }
+  }
+
+  async function deleteTourPackage(tourPackage) {
+    try {
+      const linkedReviews = await getDocs(
+        query(
+          collection(db, "reviews"),
+          where("tourId", "==", tourPackage.id),
+        ),
+      );
+      const reviewIds = linkedReviews.docs.map((review) => review.id);
+      const [reportsByReview, reportsByPackage] = await Promise.all([
+        loadDocumentsByIds("reviewReports", "reviewId", reviewIds),
+        getDocs(
+          query(
+            collection(db, "reviewReports"),
+            where("tourId", "==", tourPackage.id),
+          ),
+        ),
+      ]);
+      const references = new Map();
+      [
+        ...reportsByReview,
+        ...reportsByPackage.docs,
+        ...linkedReviews.docs,
+      ].forEach((document) => references.set(document.ref.path, document.ref));
+      references.set(
+        `tourPackages/${tourPackage.id}`,
+        doc(db, "tourPackages", tourPackage.id),
+      );
+
+      for (const referenceGroup of splitIntoChunks(
+        [...references.values()],
+        450,
+      )) {
+        const batch = writeBatch(db);
+        referenceGroup.forEach((reference) => batch.delete(reference));
+        await batch.commit();
+      }
+      logAdminActivity(
+        "tour_package_deleted",
+        `Permanently deleted tour package: ${tourPackage.name || tourPackage.id} and its reviews and reports`,
+      );
+      return true;
+    } catch (error) {
+      console.error("Unable to permanently delete tour package:", error);
+      setErrorMessage(
+        "Unable to completely delete this package and its linked reviews or reports. Check your Firestore permissions.",
+      );
+      return false;
     }
   }
 
@@ -355,6 +504,10 @@ function Admin() {
         resolvedAt: serverTimestamp(),
         resolvedBy: auth.currentUser?.uid || "",
       });
+      logAdminActivity(
+        "review_report_resolved",
+        `Resolved a review report for review ${report.reviewId}`,
+      );
     } catch (error) {
       console.error("Unable to resolve review report:", error);
       setErrorMessage("Unable to resolve this report. Please try again.");
@@ -389,6 +542,7 @@ function Admin() {
 
   async function saveUser(event) {
     event.preventDefault();
+    setErrorMessage("");
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const user = {
@@ -413,11 +567,13 @@ function Admin() {
       );
       setEditingUser(null);
       formElement.reset();
+      return true;
     } catch (error) {
       console.error("Unable to save user:", error);
       setErrorMessage(
         "Unable to save the user profile. Check your Firestore permissions.",
       );
+      return false;
     }
   }
 
@@ -519,20 +675,24 @@ function Admin() {
               )}
               {section === "Tour Management" && (
                 <Tours
-                  tours={data.tours}
                   packages={data.tourPackages}
+                  categories={data.categories}
+                  operators={data.users.filter((item) =>
+                    ["staff", "tour operator", "tour_operator", "operator"].includes(
+                      String(item.role || "").trim().toLowerCase(),
+                    ) && item.status !== "Archived" && item.status !== "Suspended",
+                  )}
+                  onCreatePackage={createAdminPackage}
+                  onAddCategory={addTourCategory}
+                  onUpdateCategory={updateTourCategory}
+                  onSetCategoryActive={setTourCategoryActive}
                   onReviewPackage={reviewTourPackage}
-                  editingTour={editingTour}
-                  setEditingTour={setEditingTour}
-                  saveTour={saveTour}
-                  deleteTour={deleteTour}
-                  showModal={showTourModal}
-                  setShowModal={setShowTourModal}
                   reviews={data.reviews}
                   reviewReports={data.reviewReports}
                   onSetReviewVisibility={setReviewVisibility}
                   onDeleteReview={removeReview}
                   onResolveReviewReport={resolveReviewReport}
+                  onDeleteTourPackage={deleteTourPackage}
                 />
               )}
               {section === "User Management" && (
@@ -578,7 +738,7 @@ function Admin() {
                   onRefund={approveCancellationAndRefund}
                 />
               )}
-              {section === "Sales" && (
+              {section === "Sales & Earnings" && (
                 <Sales bookings={data.bookings} earnings={earnings} />
               )}
               {section === "Settings" && auth.currentUser && (

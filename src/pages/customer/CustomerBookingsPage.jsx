@@ -9,10 +9,18 @@ import {
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { loadStripe } from "@stripe/stripe-js";
 import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
+import { recordActivity } from "../../services/firebase/activity.js";
 import { auth, db } from "../../services/firebase/firebase.js";
+import {
+  recordSuccessfulPayment,
+} from "../../services/stripePayments.js";
 import { peso } from "../../utils/formatters.js";
+
+const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "");
 
 function bookingDate(booking) {
   return booking.createdAt?.toDate?.() || new Date(booking.createdAt || 0);
@@ -109,21 +117,76 @@ function BookingCard({ booking, onRequestCancellation, isRequestingCancellation 
 }
 
 function CustomerBookings() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [user, setUser] = useState(undefined);
   const [bookings, setBookings] = useState([]);
   const [error, setError] = useState("");
+  const [paymentReturnError, setPaymentReturnError] = useState("");
   const [requestingCancellationId, setRequestingCancellationId] = useState(null);
-  const [paymentReturn] = useState(
-    () => new URLSearchParams(window.location.search).get("payment") === "success",
-  );
+  const [paymentReturn, setPaymentReturn] = useState(false);
 
   useEffect(() => {
-    if (paymentReturn) {
-      sessionStorage.removeItem("pendingBooking");
-      window.history.replaceState({}, "", window.location.pathname);
-    }
     return onAuthStateChanged(auth, setUser);
-  }, [paymentReturn]);
+  }, []);
+
+  useEffect(() => {
+    if (user === undefined) return undefined;
+    const url = new URLSearchParams(location.search);
+    const pendingPaymentIntentId = sessionStorage.getItem(
+      "pendingPaymentIntentId",
+    );
+    const paymentIntentClientSecret = url.get("payment_intent_client_secret");
+    const isPaymentReturn =
+      url.get("payment") === "success"
+      || Boolean(paymentIntentClientSecret)
+      || Boolean(pendingPaymentIntentId);
+    if (!isPaymentReturn) return undefined;
+
+    let cancelled = false;
+    async function reconcilePaymentReturn() {
+      try {
+        if (paymentIntentClientSecret) {
+          if (!user) {
+            throw new Error("Sign in with the account used to pay to view this booking.");
+          }
+          const stripe = await stripePromise;
+          if (!stripe) throw new Error("Stripe could not be initialized.");
+          const { paymentIntent, error: stripeError } =
+            await stripe.retrievePaymentIntent(paymentIntentClientSecret);
+          if (stripeError) throw new Error(stripeError.message);
+          if (paymentIntent?.status !== "succeeded") {
+            throw new Error("Stripe has not confirmed this payment.");
+          }
+          await recordSuccessfulPayment(user, paymentIntent.id);
+        } else if (pendingPaymentIntentId) {
+          if (!user) {
+            throw new Error("Sign in with the account used to pay to view this booking.");
+          }
+          await recordSuccessfulPayment(user, pendingPaymentIntentId);
+        }
+
+        if (cancelled) return;
+        sessionStorage.removeItem("pendingPaymentIntentId");
+        sessionStorage.removeItem("pendingBooking");
+        navigate(location.pathname, { replace: true });
+        setPaymentReturn(true);
+        setPaymentReturnError("");
+        setError("");
+      } catch (paymentError) {
+        if (cancelled) return;
+        console.error("Unable to record Stripe payment return:", paymentError);
+        setPaymentReturnError(
+          paymentError.message || "Unable to confirm your paid booking.",
+        );
+      }
+    }
+
+    void reconcilePaymentReturn();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, location.pathname, location.search, navigate]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -159,6 +222,13 @@ function CustomerBookings() {
         cancellationRequestedBy: user.uid,
         updatedAt: serverTimestamp(),
       });
+      void recordActivity(
+        user,
+        "cancellation_requested",
+        `Requested cancellation for ${booking.tourName || "a booking"}`,
+      ).catch((activityError) =>
+        console.error("Unable to record cancellation request activity:", activityError),
+      );
     } catch (requestError) {
       console.error("Unable to submit cancellation request:", requestError);
       setError("We could not submit your cancellation request. Please try again.");
@@ -200,6 +270,18 @@ function CustomerBookings() {
           <p role="status" className="mt-6 rounded-xl bg-[#e8f2e8] px-4 py-3 text-sm text-[#315b47]">
             Payment completed. Your booking is being confirmed and should appear here shortly.
           </p>
+        )}
+        {paymentReturnError && (
+          <div role="alert" className="mt-6 rounded-xl bg-[#fff0ec] px-4 py-3 text-sm text-[#a13e2b]">
+            <p>{paymentReturnError}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-3 font-semibold underline"
+            >
+              Retry booking confirmation
+            </button>
+          </div>
         )}
 
         {user === undefined ? (

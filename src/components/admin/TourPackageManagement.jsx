@@ -1,0 +1,360 @@
+import { useState } from "react";
+
+import { peso } from "../../utils/formatters.js";
+
+import { DeleteConfirmModal, Empty, Modal, Panel } from "./AdminShared.jsx";
+
+
+
+export function TourPackageManagement({
+  packages,
+  onReview,
+  onDeleteTourPackage,
+}) {
+  const [search, setSearch] = useState("");
+  const [updatingPackageId, setUpdatingPackageId] = useState(null);
+  const [pendingPackageDeletion, setPendingPackageDeletion] = useState(null);
+  const [viewingPackage, setViewingPackage] = useState(null);
+  const pendingPackages = packages.filter(
+    (tourPackage) => tourPackage.status === "Pending",
+  );
+  const reviewedPackages = packages.filter(
+    (tourPackage) => tourPackage.status !== "Pending",
+  );
+  const filteredPending = pendingPackages.filter((tourPackage) =>
+    `${tourPackage.name || ""} ${tourPackage.place || ""} ${tourPackage.createdByName || ""}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+  const filteredReviewed = reviewedPackages.filter((tourPackage) =>
+    `${tourPackage.name || ""} ${tourPackage.place || ""} ${tourPackage.createdByName || ""}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  async function handleReview(tourPackage, status) {
+    setUpdatingPackageId(tourPackage.id);
+    try {
+      await onReview(tourPackage, status);
+    } finally {
+      setUpdatingPackageId(null);
+    }
+  }
+
+  function renderList(items) {
+    return Array.isArray(items) && items.length
+      ? items.filter(Boolean).join(", ")
+      : "Not provided";
+  }
+
+  return (
+    <div className="space-y-6">
+      <input
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder="Search packages or operators..."
+        aria-label="Search tour packages or operators"
+        className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c] sm:max-w-md"
+      />
+      <Panel title={`Pending packages (${pendingPackages.length})`}>
+        {filteredPending.length ? (
+          <div className="divide-y divide-[#edf0eb]">
+            {filteredPending.map((tourPackage) => (
+              <article key={tourPackage.id} className="space-y-4 p-5">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row">
+                  <div>
+                    <h3 className="font-semibold">
+                      {tourPackage.name || "Unnamed package"}
+                    </h3>
+                    <p className="mt-1 text-sm text-[#718078]">
+                      {tourPackage.place || "Location not specified"} · Created by{" "}
+                      {tourPackage.createdByName || "Operator"}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-[#a87526]">
+                    Pending review
+                  </span>
+                </div>
+                <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs font-semibold text-[#879289]">Category</dt>
+                    <dd className="mt-1">{tourPackage.category || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-[#879289]">Date and duration</dt>
+                    <dd className="mt-1">
+                      {tourPackage.date || "Date not set"} · {tourPackage.days || "—"} days
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-[#879289]">Price</dt>
+                    <dd className="mt-1 font-semibold">
+                      {peso.format(Number(tourPackage.price || 0))}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <dt className="text-xs font-semibold text-[#879289]">Itinerary</dt>
+                    <dd className="mt-1 leading-6">
+                      {tourPackage.itineraries?.length
+                        ? tourPackage.itineraries
+                            .map((stop) => stop.landmark)
+                            .filter(Boolean)
+                            .join(" · ")
+                        : "No itinerary stops provided"}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setViewingPackage(tourPackage)}
+                    className="rounded-lg border border-[#dfe7df] px-4 py-2.5 text-xs font-semibold text-[#315b47]"
+                  >
+                    View details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReview(tourPackage, "Rejected")}
+                    disabled={updatingPackageId === tourPackage.id}
+                    className="rounded-lg bg-[#fff1ef] px-4 py-2.5 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReview(tourPackage, "Active")}
+                    disabled={updatingPackageId === tourPackage.id}
+                    className="rounded-lg bg-[#315b47] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {updatingPackageId === tourPackage.id
+                      ? "Saving..."
+                      : "Approve and publish"}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            message={
+              pendingPackages.length
+                ? "No pending packages match your search."
+                : "There are no packages awaiting review."
+            }
+          />
+        )}
+      </Panel>
+
+      <Panel title="Reviewed packages">
+        {filteredReviewed.length ? (
+          <div className="divide-y divide-[#edf0eb]">
+            {filteredReviewed.map((tourPackage) => (
+              <div
+                key={tourPackage.id}
+                className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {tourPackage.name || "Unnamed package"}
+                  </p>
+                  <p className="mt-1 text-sm text-[#718078]">
+                    {tourPackage.place || "Location not specified"} ·{" "}
+                    {tourPackage.createdByName || "Operator"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <p
+                    className={`text-sm font-semibold ${
+                      tourPackage.status === "Rejected"
+                        ? "text-[#a24a43]"
+                        : tourPackage.status === "Archived"
+                          ? "text-[#7a8780]"
+                          : "text-[#315b47]"
+                    }`}
+                  >
+                    {tourPackage.status === "Rejected"
+                      ? "Rejected"
+                      : tourPackage.status === "Archived"
+                        ? "Archived"
+                        : "Published"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setViewingPackage(tourPackage)}
+                    className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47]"
+                  >
+                    View details
+                  </button>
+                  {["Active", "Archived"].includes(tourPackage.status) && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingPackageDeletion(tourPackage)}
+                      className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43]"
+                    >
+                      Delete permanently
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty message="Reviewed packages will appear here." />
+        )}
+      </Panel>
+      {viewingPackage && (
+        <Modal
+          title={viewingPackage.name || "Tour package details"}
+          onClose={() => setViewingPackage(null)}
+          hideScrollbar
+          zIndexClass="z-[70]"
+        >
+          <div className="mt-5 space-y-6">
+            {viewingPackage.image && (
+              <img
+                src={viewingPackage.image}
+                alt={viewingPackage.imageAlt || viewingPackage.name || "Tour package"}
+                className="max-h-72 w-full rounded-xl object-cover"
+              />
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[#718078]">
+                {viewingPackage.place || "Location not specified"} · {viewingPackage.category || "Uncategorized"}
+              </p>
+              <span className="rounded-full bg-[#edf5ee] px-3 py-1 text-xs font-semibold text-[#315b47]">
+                {viewingPackage.status || "Unknown status"}
+              </span>
+            </div>
+            <p className="whitespace-pre-wrap text-sm leading-6 text-[#59635b]">
+              {viewingPackage.description || "No description provided."}
+            </p>
+
+            <dl className="grid gap-4 rounded-xl bg-white p-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-semibold text-[#879289]">Created by</dt>
+                <dd className="mt-1">{viewingPackage.createdByName || viewingPackage.assignedOperatorName || "Operator"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold text-[#879289]">Departure and duration</dt>
+                <dd className="mt-1">{viewingPackage.date || "Not scheduled"} · {viewingPackage.days || "—"} days</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold text-[#879289]">Adult price</dt>
+                <dd className="mt-1 font-semibold">{peso.format(Number(viewingPackage.adultPrice ?? viewingPackage.price ?? 0))}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold text-[#879289]">Child price</dt>
+                <dd className="mt-1">{viewingPackage.childPrice == null ? "Not set" : peso.format(Number(viewingPackage.childPrice))}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold text-[#879289]">Capacity</dt>
+                <dd className="mt-1">{viewingPackage.capacity ?? "Not set"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold text-[#879289]">Booking deadline</dt>
+                <dd className="mt-1">{Number(viewingPackage.bookingDeadlineDays || 0)} day(s) before departure</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-semibold text-[#879289]">Fees</dt>
+                <dd className="mt-1">
+                  {viewingPackage.fees?.length
+                    ? viewingPackage.fees.map((fee) => `${fee.name}: ${peso.format(Number(fee.amount || 0))}`).join(" · ")
+                    : "No additional fees"}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-semibold text-[#879289]">Discount</dt>
+                <dd className="mt-1">
+                  {viewingPackage.discount?.value
+                    ? `${viewingPackage.discount.value}${viewingPackage.discount.type === "percent" ? "%" : ` (${peso.format(Number(viewingPackage.discount.value))})`}`
+                    : "No discount"}
+                </dd>
+              </div>
+            </dl>
+
+            <section>
+              <h3 className="font-semibold">Itinerary</h3>
+              {viewingPackage.itineraries?.length ? (
+                <ol className="mt-3 space-y-3">
+                  {viewingPackage.itineraries.map((stop, index) => (
+                    <li key={`${stop.day || "day"}-${stop.landmark || index}-${index}`} className="rounded-xl border border-[#e3e9e3] bg-white p-4">
+                      <p className="text-xs font-semibold text-[#315b47]">Day {stop.day || "—"}</p>
+                      <p className="mt-1 font-medium">{stop.landmark || "Activity not specified"}</p>
+                      {stop.duration && <p className="mt-1 text-sm text-[#718078]">{stop.duration}</p>}
+                      {(stop.hours || stop.minutes) && (
+                        <p className="mt-1 text-sm text-[#718078]">
+                          {[stop.hours && `${stop.hours} hours`, stop.minutes && `${stop.minutes} minutes`].filter(Boolean).join(" ")}
+                        </p>
+                      )}
+                      {stop.notes && <p className="mt-2 text-sm leading-5 text-[#59635b]">{stop.notes}</p>}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-2 text-sm text-[#718078]">No itinerary stops provided.</p>
+              )}
+            </section>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <section>
+                <h3 className="font-semibold text-[#315b47]">Inclusions</h3>
+                <p className="mt-2 text-sm leading-6 text-[#59635b]">{renderList(viewingPackage.inclusions)}</p>
+              </section>
+              <section>
+                <h3 className="font-semibold text-[#a24a43]">Exclusions</h3>
+                <p className="mt-2 text-sm leading-6 text-[#59635b]">{renderList(viewingPackage.exclusions)}</p>
+              </section>
+            </div>
+
+            <section className="space-y-2 text-sm text-[#59635b]">
+              <h3 className="font-semibold text-[#20231f]">Rules and cancellation</h3>
+              <p><strong>Age limits:</strong> {viewingPackage.rules?.ageLimit || "Not specified"}</p>
+              <p><strong>What to bring:</strong> {renderList(viewingPackage.rules?.whatToBring)}</p>
+              <p><strong>Cancellation policy:</strong> {viewingPackage.cancellationPolicy || "Not specified"}{viewingPackage.cancellationRefundPercentage != null ? ` (${viewingPackage.cancellationRefundPercentage}% refund)` : ""}</p>
+              <p><strong>Meeting point:</strong> {viewingPackage.meetingPoint?.name || "Not specified"}{viewingPackage.meetingPoint?.country ? `, ${viewingPackage.meetingPoint.country}` : ""}</p>
+            </section>
+
+            {viewingPackage.gallery?.length > 0 && (
+              <section>
+                <h3 className="font-semibold">Gallery</h3>
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {viewingPackage.gallery.map((image, index) => (
+                    <img
+                      key={`${image.src || image}-${index}`}
+                      src={image.src || image}
+                      alt={image.alt || `${viewingPackage.name || "Package"} gallery image ${index + 1}`}
+                      className="aspect-square w-full rounded-lg object-cover"
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        </Modal>
+      )}
+      {pendingPackageDeletion && (
+        <DeleteConfirmModal
+          itemName={
+            pendingPackageDeletion.name ||
+            (pendingPackageDeletion.status === "Active"
+              ? "this published package"
+              : "this archived package")
+          }
+          eyebrow={
+            pendingPackageDeletion.status === "Active"
+              ? "Delete published package"
+              : "Delete archived package"
+          }
+          title="Delete this package and its reviews?"
+          message="This permanently removes the package and its customer reviews and reports from Firestore. Booking history will be kept. This cannot be undone."
+          actionLabel="Delete permanently"
+          onCancel={() => setPendingPackageDeletion(null)}
+          onConfirm={async () => {
+            const deleted = await onDeleteTourPackage(pendingPackageDeletion);
+            if (deleted) setPendingPackageDeletion(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

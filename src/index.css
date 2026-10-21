@@ -8,6 +8,7 @@
 
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -16,6 +17,22 @@ body {
   font-family: 'DM Sans', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html:has([role="dialog"]),
+body:has([role="dialog"]) {
+  overflow: hidden;
+}
+
+[role="dialog"],
+.modal-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+[role="dialog"]::-webkit-scrollbar,
+.modal-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
 }
 
 ::selection {

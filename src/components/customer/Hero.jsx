@@ -4,7 +4,7 @@ import Icon from "../common/Icon.jsx";
 const heroSlides = [
   {
     image:
-      "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=1800&q=90",
+      "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=1400&q=78",
     alt: "A sunlit village in the Italian countryside",
     eyebrow: "A softer kind of summer",
     title: "Meet us in Tuscany",
@@ -12,7 +12,7 @@ const heroSlides = [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1533104816931-20fa691ff6ca?auto=format&fit=crop&w=1800&q=90",
+      "https://images.unsplash.com/photo-1533104816931-20fa691ff6ca?auto=format&fit=crop&w=1400&q=78",
     alt: "Colorful homes overlooking the Mediterranean coast",
     eyebrow: "A coastline worth taking slowly",
     title: "Find your Amalfi",
@@ -20,7 +20,7 @@ const heroSlides = [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=1800&q=90",
+      "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=1400&q=78",
     alt: "A quiet street in an old Italian town",
     eyebrow: "A little room to roam",
     title: "Wander through Puglia",
@@ -46,6 +46,12 @@ function Hero() {
 
   function showNextSlide() {
     setActiveSlide((current) => (current + 1) % heroSlides.length);
+  }
+
+  function preloadNextSlide() {
+    const nextSlide = heroSlides[(activeSlide + 1) % heroSlides.length];
+    const image = new Image();
+    image.src = nextSlide.image;
   }
 
   return (
@@ -75,15 +81,13 @@ function Hero() {
       </div>
 
       <div className="group relative min-h-90 overflow-hidden rounded-[5px] sm:min-h-117.5 lg:min-h-135">
-        {heroSlides.map((item, index) => (
-          <img
-            key={item.image}
-            src={item.image}
-            alt={index === activeSlide ? item.alt : ""}
-            aria-hidden={index !== activeSlide}
-            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${index === activeSlide ? "opacity-100" : "opacity-0"}`}
-          />
-        ))}
+        <img
+          src={slide.image}
+          alt={slide.alt}
+          fetchPriority="high"
+          onLoad={preloadNextSlide}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
         <div className="absolute inset-0 bg-linear-to-t from-black/40 via-transparent to-black/5" />
         <div className="absolute left-5 top-5 flex items-center gap-2 rounded-full bg-[#fcfaf6]/95 px-3.5 py-2 text-[11px] font-semibold text-[#394d3d] shadow-sm sm:left-7 sm:top-7">
           <span className="h-1.5 w-1.5 rounded-full bg-[#6a916e]" />
