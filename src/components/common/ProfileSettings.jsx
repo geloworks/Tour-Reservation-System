@@ -8,6 +8,8 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import CloseIcon from "@mui/icons-material/Close";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import { db } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { getAuthActionSettings } from "../../services/firebase/authActions.js";
@@ -19,6 +21,9 @@ function ProfileSettings({ user, onClose, embedded = false }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -28,14 +33,16 @@ function ProfileSettings({ user, onClose, embedded = false }) {
     async function loadProfile() {
       try {
         const profile = await getDoc(doc(db, "users", user.uid));
-        setPhone(profile.data()?.phone || "");
+        const profileData = profile.data();
+        setName(profileData?.name || user.displayName || "");
+        setPhone(profileData?.phone || "");
       } catch (error) {
         console.error("Unable to load profile details:", error);
         setErrorMessage("We could not load your profile details.");
       }
     }
     loadProfile();
-  }, [user.uid]);
+  }, [user.displayName, user.uid]);
 
   useEffect(() => {
     if (embedded) return undefined;
@@ -244,33 +251,93 @@ function ProfileSettings({ user, onClose, embedded = false }) {
             Verify your current password before choosing a new one.
           </p>
           <div className="mt-4 space-y-4">
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-              placeholder="Current password"
-              aria-label="Current password"
-              className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#315b47]"
-              required
-            />
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              placeholder="New password"
-              aria-label="New password"
-              className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#315b47]"
-              required
-            />
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder="Confirm new password"
-              aria-label="Confirm new password"
-              className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 outline-none focus:border-[#315b47]"
-              required
-            />
+            <div className="relative">
+              <input
+                type={showCurrentPassword ? "text" : "password"}
+                value={currentPassword}
+                onChange={(event) => {
+                  setCurrentPassword(event.target.value);
+                  if (!event.target.value) setShowCurrentPassword(false);
+                }}
+                placeholder="Current password"
+                aria-label="Current password"
+                autoComplete="current-password"
+                className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 pr-12 outline-none focus:border-[#315b47]"
+                required
+              />
+              {currentPassword && (
+                <button
+                  type="button"
+                  aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
+                  onClick={() => setShowCurrentPassword((visible) => !visible)}
+                  className="absolute inset-y-0 right-3 flex items-center text-[#718078] hover:text-[#315b47]"
+                >
+                  {showCurrentPassword ? (
+                    <VisibilityOffIcon fontSize="small" />
+                  ) : (
+                    <VisibilityIcon fontSize="small" />
+                  )}
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <input
+                type={showNewPassword ? "text" : "password"}
+                value={newPassword}
+                onChange={(event) => {
+                  setNewPassword(event.target.value);
+                  if (!event.target.value) setShowNewPassword(false);
+                }}
+                placeholder="New password"
+                aria-label="New password"
+                autoComplete="new-password"
+                className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 pr-12 outline-none focus:border-[#315b47]"
+                required
+              />
+              {newPassword && (
+                <button
+                  type="button"
+                  aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                  onClick={() => setShowNewPassword((visible) => !visible)}
+                  className="absolute inset-y-0 right-3 flex items-center text-[#718078] hover:text-[#315b47]"
+                >
+                  {showNewPassword ? (
+                    <VisibilityOffIcon fontSize="small" />
+                  ) : (
+                    <VisibilityIcon fontSize="small" />
+                  )}
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <input
+                type={showConfirmPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value);
+                  if (!event.target.value) setShowConfirmPassword(false);
+                }}
+                placeholder="Confirm new password"
+                aria-label="Confirm new password"
+                autoComplete="new-password"
+                className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 pr-12 outline-none focus:border-[#315b47]"
+                required
+              />
+              {confirmPassword && (
+                <button
+                  type="button"
+                  aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                  onClick={() => setShowConfirmPassword((visible) => !visible)}
+                  className="absolute inset-y-0 right-3 flex items-center text-[#718078] hover:text-[#315b47]"
+                >
+                  {showConfirmPassword ? (
+                    <VisibilityOffIcon fontSize="small" />
+                  ) : (
+                    <VisibilityIcon fontSize="small" />
+                  )}
+                </button>
+              )}
+            </div>
             <div className="flex justify-end pt-2">
               <button
                 type="submit"

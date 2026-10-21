@@ -1,5 +1,8 @@
 import Customer from "./pages/customer/CustomerPage.jsx";
 import CustomerBookings from "./pages/customer/CustomerBookingsPage.jsx";
+import CustomerNotifications from "./pages/customer/CustomerNotificationsPage.jsx";
+import CustomerProfile from "./pages/customer/CustomerProfilePage.jsx";
+import OperatorApplicationPage from "./pages/customer/OperatorApplicationPage.jsx";
 import Payment from "./pages/customer/PaymentPage.jsx";
 import Admin from "./pages/admin/AdminPage.jsx";
 import Staff from "./pages/staff/StaffPage.jsx";
@@ -10,6 +13,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   where,
 } from "firebase/firestore";
@@ -26,6 +30,7 @@ function App() {
 
   useEffect(() => {
     let authCheckId = 0;
+    let unsubscribeProfile;
     const isAuthActionPath = () =>
       window.location.pathname.startsWith("/auth/action");
 
@@ -106,10 +111,13 @@ function App() {
             .trim()
             .toLowerCase() === "admin" ||
           currentUser.email?.toLowerCase() === "admin@elsewhere.com";
+        const staffRoles = ["staff", "tour operator", "tour_operator", "operator"];
         const staff =
           !admin &&
-          (String(token.claims.role || "").trim().toLowerCase() === "staff" ||
-            String(role || "").trim().toLowerCase() === "staff");
+          (staffRoles.includes(
+            String(token.claims.role || "").trim().toLowerCase(),
+          ) ||
+            staffRoles.includes(String(role || "").trim().toLowerCase()));
 
         setUser(currentUser);
         setIsAdmin(admin);
@@ -143,11 +151,24 @@ function App() {
       }
     }
 
-    const unsubscribe = onAuthStateChanged(auth, resolveAuthState);
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      unsubscribeProfile?.();
+      unsubscribeProfile = undefined;
+      void resolveAuthState(currentUser);
+      if (currentUser) {
+        unsubscribeProfile = onSnapshot(
+          doc(db, "users", currentUser.uid),
+          () => void resolveAuthState(currentUser),
+          (error) =>
+            console.error("Unable to watch the signed-in user profile:", error),
+        );
+      }
+    });
     const handleProfileUpdate = () => resolveAuthState(auth.currentUser);
     window.addEventListener("auth-profile-updated", handleProfileUpdate);
     return () => {
       unsubscribe();
+      unsubscribeProfile?.();
       window.removeEventListener("auth-profile-updated", handleProfileUpdate);
     };
   }, []);
@@ -164,6 +185,12 @@ function App() {
 
   const page = currentPath.startsWith("/auth/action") ? (
     <AuthAction />
+  ) : currentPath.startsWith("/operator-application") ? (
+    <OperatorApplicationPage />
+  ) : currentPath.startsWith("/profile") ? (
+    <CustomerProfile />
+  ) : currentPath.startsWith("/notifications") ? (
+    <CustomerNotifications />
   ) : currentPath.startsWith("/payment") ? (
     <Payment user={user} />
   ) : currentPath.startsWith("/bookings") ? (

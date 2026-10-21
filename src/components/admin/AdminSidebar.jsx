@@ -6,6 +6,7 @@ import MailOutlineIcon from "@mui/icons-material/MailOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutlineOutlined";
+import HowToRegOutlinedIcon from "@mui/icons-material/HowToRegOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import logo from "../../assets/logo.jpg";
 
@@ -13,6 +14,7 @@ const sectionIcons = {
   Dashboard: DashboardOutlinedIcon,
   Tours: MapOutlinedIcon,
   Users: PeopleOutlineIcon,
+  "Operator Applications": HowToRegOutlinedIcon,
   Bookings: BookOnlineOutlinedIcon,
   Messages: MailOutlineIcon,
   Sales: AnalyticsOutlinedIcon,

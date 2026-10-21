@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import logo from "../../assets/logo.jpg";
 import { db } from "../../services/firebase/firebase.js";
@@ -9,6 +9,16 @@ function Footer() {
   const [isSending, setIsSending] = useState(false);
   const [contactError, setContactError] = useState("");
   const [contactSent, setContactSent] = useState(false);
+
+  useEffect(() => {
+    function handleOpenContact() {
+      setContactError("");
+      setContactSent(false);
+      setIsContactOpen(true);
+    }
+    window.addEventListener("open-contact", handleOpenContact);
+    return () => window.removeEventListener("open-contact", handleOpenContact);
+  }, []);
 
   async function handleContactSubmit(event) {
     event.preventDefault();

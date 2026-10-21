@@ -19,13 +19,26 @@ import {
   Dashboard,
   Sales,
   Tours,
+  OperatorApplications,
   Users,
 } from "../../components/admin/AdminContent.jsx";
 import LogoutModal from "../../components/common/LogoutModal.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
+import {
+  loadOperatorApplications,
+  reviewOperatorApplication,
+} from "../../services/operatorApplications.js";
 
-const sections = ["Dashboard", "Tours", "Users", "Bookings", "Sales", "Settings"];
+const sections = [
+  "Dashboard",
+  "Tours",
+  "Users",
+  "Operator Applications",
+  "Bookings",
+  "Sales",
+  "Settings",
+];
 
 function Admin() {
   const [section, setSection] = useState("Dashboard");
@@ -43,6 +56,10 @@ function Admin() {
   const [loading, setLoading] = useState(true);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [operatorApplications, setOperatorApplications] = useState([]);
+  const [operatorApplicationsError, setOperatorApplicationsError] = useState("");
+  const [isLoadingApplications, setIsLoadingApplications] = useState(true);
+  const [updatingApplicationUserId, setUpdatingApplicationUserId] = useState(null);
 
   useEffect(() => {
     const unsubscribers = ["tours", "users", "bookings", "activities"].map((name) =>
@@ -83,6 +100,54 @@ function Admin() {
     );
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
+
+  async function refreshOperatorApplications() {
+    if (!auth.currentUser) return;
+    try {
+      const applications = await loadOperatorApplications(auth.currentUser);
+      setOperatorApplications(applications);
+      setOperatorApplicationsError("");
+    } catch (error) {
+      console.error("Unable to load operator applications:", error);
+      setOperatorApplicationsError(
+        error.message || "Unable to load operator applications.",
+      );
+    } finally {
+      setIsLoadingApplications(false);
+    }
+  }
+
+  useEffect(() => {
+    void Promise.resolve().then(refreshOperatorApplications);
+    const intervalId = window.setInterval(refreshOperatorApplications, 30000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  async function reviewApplication(application, decision) {
+    setUpdatingApplicationUserId(application.userId);
+    setOperatorApplicationsError("");
+    try {
+      await reviewOperatorApplication(
+        auth.currentUser,
+        application.userId,
+        decision,
+      );
+      logAdminActivity(
+        decision === "Approved"
+          ? "operator_application_approved"
+          : "operator_application_rejected",
+        `${decision} tour operator application for ${application.applicantName || application.email}`,
+      );
+      await refreshOperatorApplications();
+    } catch (error) {
+      console.error("Unable to review operator application:", error);
+      setOperatorApplicationsError(
+        error.message || "Unable to review operator application.",
+      );
+    } finally {
+      setUpdatingApplicationUserId(null);
+    }
+  }
 
   const earnings = data.bookings
     .filter((booking) => booking.status === "Confirmed")
@@ -205,19 +270,45 @@ function Admin() {
     }
   }
 
-  async function deleteUser(userId) {
+  async function archiveUser(user) {
     try {
-      await deleteDoc(doc(db, "users", userId));
-      const deletedUser = data.users.find((user) => user.id === userId);
+      await updateDoc(doc(db, "users", user.id), {
+        status: "Archived",
+        statusBeforeArchive: user.status || "Active",
+        archivedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
       logAdminActivity(
-        "user_deleted",
-        `Deleted user: ${deletedUser?.name || deletedUser?.email || userId}`,
+        "user_archived",
+        `Archived user: ${user.name || user.email || user.id}`,
       );
-      if (editingUser?.id === userId) setEditingUser(null);
+      if (editingUser?.id === user.id) setEditingUser(null);
+      return true;
     } catch (error) {
-      console.error("Unable to delete user:", error);
+      console.error("Unable to archive user:", error);
       setErrorMessage(
-        "Unable to delete the user profile. Check your Firestore permissions.",
+        "Unable to archive the user profile. Check your Firestore permissions.",
+      );
+      return false;
+    }
+  }
+
+  async function unarchiveUser(user) {
+    try {
+      await updateDoc(doc(db, "users", user.id), {
+        status: user.statusBeforeArchive || "Active",
+        statusBeforeArchive: deleteField(),
+        archivedAt: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+      logAdminActivity(
+        "user_unarchived",
+        `Unarchived user: ${user.name || user.email || user.id}`,
+      );
+    } catch (error) {
+      console.error("Unable to unarchive user:", error);
+      setErrorMessage(
+        "Unable to unarchive the user profile. Check your Firestore permissions.",
       );
     }
   }
@@ -292,9 +383,19 @@ function Admin() {
                   editingUser={editingUser}
                   setEditingUser={setEditingUser}
                   saveUser={saveUser}
-                  deleteUser={deleteUser}
+                  archiveUser={archiveUser}
+                  unarchiveUser={unarchiveUser}
                   showModal={showUserModal}
                   setShowModal={setShowUserModal}
+                />
+              )}
+              {section === "Operator Applications" && (
+                <OperatorApplications
+                  applications={operatorApplications}
+                  error={operatorApplicationsError}
+                  isLoading={isLoadingApplications}
+                  updatingUserId={updatingApplicationUserId}
+                  onReview={reviewApplication}
                 />
               )}
               {section === "Bookings" && <Bookings bookings={data.bookings} />}

@@ -10,6 +10,7 @@ const stripe = require("./config/stripe");
 const verifyFirebaseUser = require("./middleware/verifyFirebaseUser");
 const createPaymentRouter = require("./routes/payment");
 const createStripeWebhookRouter = require("./routes/stripeWebhook");
+const createOperatorApplicationsRouter = require("./routes/operatorApplications");
 
 const app = express();
 const port = process.env.PORT || 4242;
@@ -42,11 +43,24 @@ app.use(
     verifyFirebaseUser: verifyFirebaseUser(admin),
   }),
 );
+app.use(
+  createOperatorApplicationsRouter({
+    admin,
+    db,
+    verifyFirebaseUser: verifyFirebaseUser(admin),
+  }),
+);
 
 app.get("/", (request, response) => {
   response.json({
     status: "ok",
     message: "Stripe server is running.",
+  });
+});
+
+app.use((request, response) => {
+  response.status(404).json({
+    error: `No route found for ${request.method} ${request.path}.`,
   });
 });
 
