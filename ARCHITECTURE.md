@@ -12,7 +12,7 @@ flowchart LR
     React[React + Vite]
     Auth[Firebase Authentication]
     Firestore[(Cloud Firestore)]
-    Express[Express payment server]
+    Express[Express API server]
     Stripe[Stripe]
 
     Browser --> React
@@ -20,7 +20,7 @@ flowchart LR
     React <--> Firestore
     React -->|Firebase ID token + tour/guest details| Express
     Express -->|Verify token and read tour price| Auth
-    Express -->|Read package and create paid booking| Firestore
+    Express -->|Reserve capacity and record paid booking| Firestore
     Express -->|Create PaymentIntent| Stripe
     Stripe -->|PaymentIntent client secret| React
     Stripe -->|Signed payment_intent.succeeded event| Express
@@ -34,7 +34,7 @@ src/
   main.jsx             Browser entry point
   pages/
     customer/          Customer tours, bookings, and payment
-    admin/             Admin page
+    admin/             Admin dashboard and section pages
     staff/             Staff page
     AuthAction.jsx     Firebase email/action route
   components/
@@ -44,6 +44,7 @@ src/
     staff/             Staff UI
   services/
     firebase/          Firebase client, config, auth/activity helpers
+    admin/              Admin domain actions
     places/            OpenTripMap client
     media/             Wikimedia Commons client
   utils/               Shared formatting/validation helpers
@@ -51,7 +52,8 @@ src/
 server/
   config/              Firebase Admin and Stripe SDK initialization
   middleware/          Firebase ID-token verification
-  routes/              PaymentIntent and webhook routes
+  routes/              Payment, webhook, operator, and admin routes
+  services/             Booking capacity and paid-booking services
   index.js             Express app setup and listener
 ```
 
@@ -59,6 +61,9 @@ server/
 
 - `src/app/App.jsx` lazy-loads route pages so admin, staff, and payment code is
   not bundled into the customer page.
+- Admin section pages are composed in `src/pages/admin/AdminPage.jsx`;
+  Firestore subscriptions and admin mutations are separated into the admin
+  page data hook and `src/services/admin/`.
 - `src/main.jsx` mounts the app inside `BrowserRouter`; internal navigation
   uses React Router so page changes do not reload the application.
 - Build output separates React and Firebase into stable vendor chunks for
@@ -82,6 +87,13 @@ server/
 - Verifies Firebase ID tokens with Firebase Admin.
 - Reads tour price and details from Firestore; it does not trust a client amount.
 - Creates Stripe PaymentIntents and returns the client secret to the customer.
+- Reserves guest capacity transactionally for 30 minutes before creating a
+  PaymentIntent, then checks capacity again before recording a paid booking.
+  If a payment succeeds after capacity has been consumed, it issues an
+  idempotent full refund.
+- Verifies operator ownership on server-side tour edit, schedule, and delete
+  requests. Operators may only mutate packages they created or that are
+  assigned to their account.
 - Validates Stripe webhook signatures using `STRIPE_WEBHOOK_SECRET`.
 - Creates a Firestore booking only after a verified
   `payment_intent.succeeded` event.
@@ -140,6 +152,8 @@ sequenceDiagram
 | `POST` | `/api/create-payment-intent` | Verify user, load price, create PaymentIntent |
 | `POST` | `/api/confirm-payment` | Verify a signed-in user's successful PaymentIntent and record the booking |
 | `POST` | `/api/stripe-webhook` | Verify Stripe event and create paid booking |
+| `PATCH` | `/api/operator/tours/:tourId` | Edit an owned package or change its departure date |
+| `DELETE` | `/api/operator/tours/:tourId` | Delete an owned package with no booking history |
 
 ## Local development
 
@@ -200,3 +214,11 @@ Payment status and booking approval are distinct: a verified payment is stored
 as `paymentStatus: "Paid"`, while booking `status` remains `"Pending"` for staff
 review. The client confirms successful payments with the API; the webhook also
 records them idempotently as a fallback.
+
+The repository does not contain a Firebase project configuration or
+Firestore Security Rules. Operator mutations made through the application now
+go through ownership-checked server routes, but direct Firestore SDK writes
+remain governed by the rules deployed in the Firebase project. Those rules
+must also restrict `tourPackages` updates and deletes to administrators or the
+package's `createdBy`/`assignedOperatorId`; the server routes do not replace
+that database-level protection.

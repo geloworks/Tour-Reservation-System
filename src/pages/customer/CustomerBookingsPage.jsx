@@ -124,6 +124,8 @@ function CustomerBookings() {
   const [error, setError] = useState("");
   const [paymentReturnError, setPaymentReturnError] = useState("");
   const [requestingCancellationId, setRequestingCancellationId] = useState(null);
+  const [cancellationBooking, setCancellationBooking] = useState(null);
+  const [cancellationError, setCancellationError] = useState("");
   const [paymentReturn, setPaymentReturn] = useState(false);
 
   useEffect(() => {
@@ -211,13 +213,15 @@ function CustomerBookings() {
     );
   }, [user]);
 
-  async function requestCancellation(booking) {
-    if (!user || booking.userId !== user.uid) return;
+  async function requestCancellation(booking, reason) {
+    const trimmedReason = reason.trim();
+    if (!user || booking.userId !== user.uid || !trimmedReason) return false;
     setRequestingCancellationId(booking.id);
-    setError("");
+    setCancellationError("");
     try {
       await updateDoc(doc(db, "bookings", booking.id), {
         cancellationStatus: "Requested",
+        cancellationReason: trimmedReason,
         cancellationRequestedAt: serverTimestamp(),
         cancellationRequestedBy: user.uid,
         updatedAt: serverTimestamp(),
@@ -225,13 +229,18 @@ function CustomerBookings() {
       void recordActivity(
         user,
         "cancellation_requested",
-        `Requested cancellation for ${booking.tourName || "a booking"}`,
+        `Requested cancellation for ${booking.tourName || "a booking"}: ${trimmedReason}`,
       ).catch((activityError) =>
         console.error("Unable to record cancellation request activity:", activityError),
       );
+      setCancellationBooking(null);
+      return true;
     } catch (requestError) {
       console.error("Unable to submit cancellation request:", requestError);
-      setError("We could not submit your cancellation request. Please try again.");
+      setCancellationError(
+        "We could not submit your cancellation request. Please try again.",
+      );
+      return false;
     } finally {
       setRequestingCancellationId(null);
     }
@@ -320,7 +329,15 @@ function CustomerBookings() {
               {upcoming.length ? (
                 <div className="grid gap-4 lg:grid-cols-2">
                   {upcoming.map((booking) => (
-                  <BookingCard key={booking.id} booking={booking} onRequestCancellation={requestCancellation} isRequestingCancellation={requestingCancellationId === booking.id} />
+                  <BookingCard
+                    key={booking.id}
+                    booking={booking}
+                    onRequestCancellation={(selectedBooking) => {
+                      setCancellationError("");
+                      setCancellationBooking(selectedBooking);
+                    }}
+                    isRequestingCancellation={requestingCancellationId === booking.id}
+                  />
                   ))}
                 </div>
               ) : (
@@ -335,7 +352,15 @@ function CustomerBookings() {
               {history.length ? (
                 <div className="grid gap-4 lg:grid-cols-2">
                   {history.map((booking) => (
-                  <BookingCard key={booking.id} booking={booking} onRequestCancellation={requestCancellation} isRequestingCancellation={requestingCancellationId === booking.id} />
+                  <BookingCard
+                    key={booking.id}
+                    booking={booking}
+                    onRequestCancellation={(selectedBooking) => {
+                      setCancellationError("");
+                      setCancellationBooking(selectedBooking);
+                    }}
+                    isRequestingCancellation={requestingCancellationId === booking.id}
+                  />
                   ))}
                 </div>
               ) : (
@@ -345,7 +370,100 @@ function CustomerBookings() {
           </div>
         )}
       </main>
+      {cancellationBooking && (
+        <CancellationReasonModal
+          booking={cancellationBooking}
+          error={cancellationError}
+          isSubmitting={requestingCancellationId === cancellationBooking.id}
+          onCancel={() => {
+            if (!requestingCancellationId) setCancellationBooking(null);
+          }}
+          onSubmit={(reason) =>
+            requestCancellation(cancellationBooking, reason)
+          }
+        />
+      )}
       <Footer />
+    </div>
+  );
+}
+
+function CancellationReasonModal({
+  booking,
+  error,
+  isSubmitting,
+  onCancel,
+  onSubmit,
+}) {
+  const [reason, setReason] = useState("");
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) return;
+    await onSubmit(trimmedReason);
+  }
+
+  return (
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancellation-reason-title"
+        className="w-full max-w-lg rounded-3xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a24a43]">
+          Cancellation request
+        </p>
+        <h2 id="cancellation-reason-title" className="mt-2 font-serif text-2xl">
+          Why are you cancelling?
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-[#686b64]">
+          Tell us why you need to cancel{" "}
+          <strong>{booking.tourName || "this trip"}</strong>. The admin team will
+          review your reason with the request.
+        </p>
+        <form onSubmit={handleSubmit} className="mt-5">
+          <label
+            htmlFor="cancellation-reason"
+            className="text-xs font-semibold text-[#59675e]"
+          >
+            Reason for cancellation
+          </label>
+          <textarea
+            id="cancellation-reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={1000}
+            required
+            rows={5}
+            placeholder="Please share the reason for your request..."
+            className="mt-2 w-full resize-y rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+          />
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-[#a13e2b]">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSubmitting}
+              className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53] disabled:opacity-50"
+            >
+              Keep booking
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || !reason.trim()}
+              className="rounded-full bg-[#a24a43] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSubmitting ? "Submitting..." : "Submit request"}
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

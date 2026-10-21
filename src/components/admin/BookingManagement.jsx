@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 
 import { peso } from "../../utils/formatters.js";
 
-import { Empty, Panel } from "./AdminShared.jsx";
+import { Empty, Modal, Panel } from "./AdminShared.jsx";
 import { getTimestamp } from "../../utils/adminUtils.js";
 
 
@@ -189,6 +189,7 @@ export function CancellationRefundMonitoring({
   onReject,
   onRefund,
 }) {
+  const [selectedReasonBooking, setSelectedReasonBooking] = useState(null);
   const requests = bookings
     .filter(
       (booking) =>
@@ -218,6 +219,15 @@ export function CancellationRefundMonitoring({
                   Request: {booking.cancellationStatus || "None"} · Refund:{" "}
                   {booking.refundStatus || "Not issued"}
                 </p>
+                {booking.cancellationReason && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedReasonBooking(booking)}
+                    className="mt-3 text-xs font-semibold text-[#315b47] underline underline-offset-2 hover:text-[#244936]"
+                  >
+                    View reason
+                  </button>
+                )}
               </div>
               {booking.cancellationStatus === "Requested" && (
                 <div className="flex flex-wrap gap-2">
@@ -248,6 +258,24 @@ export function CancellationRefundMonitoring({
         </div>
       ) : (
         <Empty message="There are no cancellation requests or pending refunds." />
+      )}
+      {selectedReasonBooking && (
+        <Modal
+          title="Cancellation reason"
+          onClose={() => setSelectedReasonBooking(null)}
+        >
+          <div className="mt-5 rounded-xl bg-white px-4 py-4">
+            <p className="text-sm font-semibold text-[#20231f]">
+              {selectedReasonBooking.tourName || "Unnamed trip"}
+            </p>
+            <p className="mt-1 text-xs text-[#718078]">
+              Requested by {selectedReasonBooking.customerName || "Customer"}
+            </p>
+            <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#424a40]">
+              {selectedReasonBooking.cancellationReason}
+            </p>
+          </div>
+        </Modal>
       )}
     </Panel>
   );

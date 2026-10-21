@@ -1,5 +1,6 @@
 const express = require("express");
 const recordPaidBooking = require("../services/recordPaidBooking");
+const refundOverCapacityPayment = require("../services/refundOverCapacityPayment");
 
 function createStripeWebhookRouter({ admin, db, stripe }) {
   const router = express.Router();
@@ -86,6 +87,20 @@ function createStripeWebhookRouter({ admin, db, stripe }) {
         await recordPaidBooking({ admin, db, paymentIntent });
         return response.json({ received: true });
       } catch (error) {
+        if (error.code === "BOOKING_CAPACITY_EXCEEDED") {
+          try {
+            await refundOverCapacityPayment(stripe, paymentIntent);
+            return response.json({ received: true, refunded: true });
+          } catch (refundError) {
+            console.error(
+              "Unable to refund over-capacity payment:",
+              refundError,
+            );
+            return response
+              .status(500)
+              .send("Unable to refund over-capacity payment.");
+          }
+        }
         console.error("Unable to record paid booking:", error);
         return response
           .status(error.code === "INVALID_PAYMENT_BOOKING" ? 400 : 500)

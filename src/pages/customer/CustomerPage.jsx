@@ -367,7 +367,7 @@ function Customer() {
               : "max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"}
           >
             {isTourPage && (
-              <div className="overflow-hidden rounded-[2rem] bg-white p-2 shadow-[0_20px_70px_rgba(49,91,71,0.12)] sm:p-3">
+              <div className="overflow-hidden rounded-4xl bg-white p-2 shadow-[0_20px_70px_rgba(49,91,71,0.12)] sm:p-3">
                 <TourGallery tour={detailsTour} />
               </div>
             )}

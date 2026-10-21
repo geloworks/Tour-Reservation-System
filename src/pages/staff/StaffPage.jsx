@@ -1,8 +1,6 @@
 import {
   addDoc,
   collection,
-  deleteDoc,
-  deleteField,
   doc,
   getDocs,
   onSnapshot,
@@ -27,6 +25,11 @@ import {
 } from "../../components/staff/StaffContent.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
+import {
+  deleteOperatorTour,
+  scheduleOperatorTour,
+  updateOperatorTour,
+} from "../../services/operatorApplications.js";
 
 const sections = [
   "Dashboard",
@@ -229,15 +232,7 @@ function Staff({ user }) {
         );
         return false;
       }
-      await updateDoc(doc(db, "tourPackages", tourPackage.id), {
-        ...packageData,
-        date: tourPackage.date || "",
-        scheduleStatus: tourPackage.date ? "Scheduled" : "Unscheduled",
-        status: "Pending",
-        reviewedAt: deleteField(),
-        reviewedBy: deleteField(),
-        updatedAt: serverTimestamp(),
-      });
+      await updateOperatorTour(user, tourPackage.id, packageData);
       await recordActivity(user, "tour_package_updated", `Updated package: ${packageData.name}`).catch(
         (error) => console.error("Unable to record package activity:", error),
       );
@@ -245,9 +240,8 @@ function Staff({ user }) {
     } catch (error) {
       console.error("Unable to update tour package:", error);
       setErrorMessage(
-        error?.code === "permission-denied"
-          ? "Unable to update the package. Check your Firestore rules."
-          : "Unable to update the package. Please try again.",
+        error?.message
+          || "Unable to update the package. Please try again.",
       );
       return false;
     }
@@ -302,11 +296,7 @@ function Staff({ user }) {
         setErrorMessage("Departure dates cannot be changed or removed after bookings exist.");
         return false;
       }
-      await updateDoc(doc(db, "tourPackages", tourPackage.id), {
-        date: nextDate,
-        scheduleStatus: nextDate ? "Scheduled" : "Unscheduled",
-        updatedAt: serverTimestamp(),
-      });
+      await scheduleOperatorTour(user, tourPackage.id, nextDate);
       await recordActivity(
         user,
         nextDate ? "tour_departure_scheduled" : "tour_departure_removed",
@@ -316,9 +306,8 @@ function Staff({ user }) {
     } catch (error) {
       console.error("Unable to update tour departure:", error);
       setErrorMessage(
-        error?.code === "permission-denied"
-          ? "Unable to update this departure. Check your Firestore rules."
-          : "Unable to update this departure. Please try again.",
+        error?.message
+          || "Unable to update this departure. Please try again.",
       );
       return false;
     }
@@ -345,7 +334,7 @@ function Staff({ user }) {
         );
         return false;
       }
-      await deleteDoc(doc(db, "tourPackages", tourPackage.id));
+      await deleteOperatorTour(user, tourPackage.id);
       await recordActivity(user, "tour_package_deleted", `Deleted package: ${tourPackage.name}`).catch(
         (error) => console.error("Unable to record package activity:", error),
       );
@@ -353,9 +342,8 @@ function Staff({ user }) {
     } catch (error) {
       console.error("Unable to delete tour package:", error);
       setErrorMessage(
-        error?.code === "permission-denied"
-          ? "Unable to delete the package. Check your Firestore rules."
-          : "Unable to delete the package. Please try again.",
+        error?.message
+          || "Unable to delete the package. Please try again.",
       );
       return false;
     }

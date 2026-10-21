@@ -11,6 +11,7 @@ const verifyFirebaseUser = require("./middleware/verifyFirebaseUser");
 const createPaymentRouter = require("./routes/payment");
 const createStripeWebhookRouter = require("./routes/stripeWebhook");
 const createOperatorApplicationsRouter = require("./routes/operatorApplications");
+const createOperatorToursRouter = require("./routes/operatorTours");
 const createAdminOperationsRouter = require("./routes/adminOperations");
 
 const app = express();
@@ -47,6 +48,13 @@ app.use(
 );
 app.use(
   createOperatorApplicationsRouter({
+    admin,
+    db,
+    verifyFirebaseUser: verifyFirebaseUser(admin),
+  }),
+);
+app.use(
+  createOperatorToursRouter({
     admin,
     db,
     verifyFirebaseUser: verifyFirebaseUser(admin),

@@ -1,5 +1,7 @@
 const express = require("express");
 const recordPaidBooking = require("../services/recordPaidBooking");
+const refundOverCapacityPayment = require("../services/refundOverCapacityPayment");
+const { reserveBookingCapacity } = require("../services/bookingCapacity");
 
 function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
   const router = express.Router();
@@ -26,6 +28,21 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
         await recordPaidBooking({ admin, db, paymentIntent });
         return response.json({ bookingId: paymentIntent.id });
       } catch (error) {
+        if (error.code === "BOOKING_CAPACITY_EXCEEDED") {
+          try {
+            await refundOverCapacityPayment(stripe, {
+              id: paymentIntentId,
+            });
+            return response.status(409).json({
+              error: "This tour no longer has enough capacity. Your payment has been refunded.",
+            });
+          } catch (refundError) {
+            console.error("Unable to refund over-capacity payment:", refundError);
+            return response.status(500).json({
+              error: "The booking could not be confirmed and the payment refund is being retried.",
+            });
+          }
+        }
         console.error("Unable to confirm paid booking:", error);
         return response
           .status(error.code === "INVALID_PAYMENT_BOOKING" ? 400 : 500)
@@ -70,7 +87,6 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             .status(404)
             .json({ error: "The selected tour was not found." });
         }
-
         const tour = tourSnapshot.data();
         if (tour.status && tour.status !== "Active") {
           return response
@@ -137,28 +153,47 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             .json({ error: "This tour is not available for payment." });
         }
 
-        const capacity = Number(tour.capacity);
-        if (Number.isInteger(capacity) && capacity > 0) {
-          const existingBookings = await db
-            .collection("bookings")
-            .where("packageId", "==", tourId)
-            .get();
-          const bookedGuests = existingBookings.docs.reduce((total, item) => {
-            const booking = item.data();
-            if (
-              ["cancelled", "declined", "completed"].includes(
-                String(booking.status || "").toLowerCase(),
-              )
-            ) {
-              return total;
-            }
-            return total + Number(booking.guests || 1);
-          }, 0);
-          if (bookedGuests + guestCount > capacity) {
-            return response
-              .status(409)
-              .json({ error: "This tour has no remaining guest capacity." });
+        const reservationId = `${request.firebaseUser.uid}_${draftId}`;
+        const previousReservation = await db
+          .collection("bookingReservations")
+          .doc(reservationId)
+          .get();
+        const previousPaymentIntentId =
+          previousReservation.data()?.paymentIntentId;
+        if (previousPaymentIntentId) {
+          const previousPaymentIntent = await stripe.paymentIntents.retrieve(
+            previousPaymentIntentId,
+          );
+          if (
+            previousPaymentIntent.status === "succeeded"
+            && previousPaymentIntent.client_secret
+          ) {
+            return response.json({
+              clientSecret: previousPaymentIntent.client_secret,
+            });
           }
+        }
+
+        let reservation;
+        try {
+          reservation = await reserveBookingCapacity({
+            admin,
+            db,
+            tourId,
+            userId: request.firebaseUser.uid,
+            draftId,
+            guests: guestCount,
+          });
+        } catch (error) {
+          if (
+            ["BOOKING_CAPACITY_EXCEEDED", "TOUR_UNAVAILABLE", "TOUR_NOT_FOUND"]
+              .includes(error.code)
+          ) {
+            return response.status(
+              error.code === "TOUR_NOT_FOUND" ? 404 : 409,
+            ).json({ error: error.message });
+          }
+          throw error;
         }
 
         const paymentIntent = await stripe.paymentIntents.create(
@@ -169,6 +204,7 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             receipt_email: request.firebaseUser.email || undefined,
             metadata: {
               userId: request.firebaseUser.uid,
+              reservationId: reservation.reservationId,
               customerName: String(request.firebaseUser.name || "").slice(
                 0,
                 100,
@@ -197,6 +233,12 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             idempotencyKey: `payment-${request.firebaseUser.uid}-${draftId}`,
           },
         );
+        await db.collection("bookingReservations")
+          .doc(reservation.reservationId)
+          .set({
+            paymentIntentId: paymentIntent.id,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true });
 
         return response.json({ clientSecret: paymentIntent.client_secret });
       } catch (error) {

@@ -1,0 +1,214 @@
+const RESERVATION_DURATION_MS = 30 * 60 * 1000;
+
+function bookingConsumesCapacity(booking) {
+  const status = String(booking.status || "").toLowerCase();
+  return !["cancelled", "declined", "completed"].includes(status)
+    && booking.cancellationStatus !== "Approved"
+    && !["refunded", "partially refunded"].includes(
+      String(booking.paymentStatus || "").toLowerCase(),
+    );
+}
+
+function getBookedGuestCount(bookings) {
+  const uniqueBookings = new Map();
+  bookings.forEach((booking) => uniqueBookings.set(booking.id, booking));
+  return [...uniqueBookings.values()].reduce(
+    (total, booking) => {
+      if (!bookingConsumesCapacity(booking)) return total;
+      const guests = Number(booking.guests);
+      return total + (Number.isFinite(guests) && guests > 0 ? guests : 1);
+    },
+    0,
+  );
+}
+
+function expirationMillis(value) {
+  if (typeof value?.toMillis === "function") return value.toMillis();
+  if (typeof value?.toDate === "function") return value.toDate().getTime();
+  if (value instanceof Date) return value.getTime();
+  return Number.NaN;
+}
+
+function getReservedGuestCount(reservations, now, excludedReservationId) {
+  return reservations.docs.reduce((total, reservation) => {
+    if (reservation.id === excludedReservationId) return total;
+    const data = reservation.data();
+    if (
+      data.status !== "reserved"
+      || expirationMillis(data.expiresAt) <= now
+    ) {
+      return total;
+    }
+    const guests = Number(data.guests);
+    return total + (Number.isFinite(guests) && guests > 0 ? guests : 1);
+  }, 0);
+}
+
+function capacityError() {
+  return Object.assign(
+    new Error("This tour has no remaining guest capacity."),
+    { code: "BOOKING_CAPACITY_EXCEEDED" },
+  );
+}
+
+async function readCapacityTransaction({
+  transaction,
+  db,
+  tourId,
+}) {
+  const bookingQueries = [
+    db.collection("bookings").where("packageId", "==", tourId),
+    db.collection("bookings").where("tourId", "==", tourId),
+  ];
+  const reservationQuery = db
+    .collection("bookingReservations")
+    .where("tourId", "==", tourId);
+  const snapshots = await Promise.all([
+    ...bookingQueries.map((bookingQuery) => transaction.get(bookingQuery)),
+    transaction.get(reservationQuery),
+  ]);
+  const bookings = snapshots.slice(0, 2).flatMap((snapshot) =>
+    snapshot.docs.map((item) => ({ ...item.data(), id: item.id })),
+  );
+  return {
+    bookedGuests: getBookedGuestCount(bookings),
+    reservations: snapshots[2],
+  };
+}
+
+async function reserveBookingCapacity({
+  admin,
+  db,
+  tourId,
+  userId,
+  draftId,
+  guests,
+}) {
+  const reservationId = `${userId}_${draftId}`;
+  const reservationReference = db
+    .collection("bookingReservations")
+    .doc(reservationId);
+  const packageReference = db.collection("tourPackages").doc(tourId);
+  const lockReference = db
+    .collection("bookingCapacityLocks")
+    .doc(tourId);
+
+  const tour = await db.runTransaction(async (transaction) => {
+    const [lockSnapshot, tourSnapshot, reservationSnapshot] =
+      await Promise.all([
+        transaction.get(lockReference),
+        transaction.get(packageReference),
+        transaction.get(reservationReference),
+      ]);
+    if (!tourSnapshot.exists) {
+      throw Object.assign(new Error("The selected tour was not found."), {
+        code: "TOUR_NOT_FOUND",
+      });
+    }
+    const currentTour = tourSnapshot.data();
+    if (currentTour.status && currentTour.status !== "Active") {
+      throw Object.assign(
+        new Error("This tour is not currently available for booking."),
+        { code: "TOUR_UNAVAILABLE" },
+      );
+    }
+
+    const capacity = Number(currentTour.capacity);
+    if (Number.isInteger(capacity)) {
+      const { bookedGuests, reservations } = await readCapacityTransaction({
+        transaction,
+        db,
+        tourId,
+      });
+      const now = Date.now();
+      const reservedGuests = getReservedGuestCount(
+        reservations,
+        now,
+        reservationId,
+      );
+      if (bookedGuests + reservedGuests + guests > capacity) {
+        throw capacityError();
+      }
+    }
+
+    const lockVersion = Number(lockSnapshot.data()?.version || 0);
+    transaction.set(lockReference, {
+      version: lockVersion + 1,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    transaction.set(
+      reservationReference,
+      {
+        reservationId,
+        userId,
+        tourId,
+        guests,
+        status: "reserved",
+        expiresAt: admin.firestore.Timestamp.fromMillis(
+          Date.now() + RESERVATION_DURATION_MS,
+        ),
+        ...(reservationSnapshot.data()?.paymentIntentId
+          ? { paymentIntentId: reservationSnapshot.data().paymentIntentId }
+          : {}),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+    return currentTour;
+  });
+
+  return { reservationId, tour };
+}
+
+async function recordBookingWithinCapacity({
+  admin,
+  db,
+  transaction,
+  tourId,
+  guests,
+  reservationId,
+}) {
+  const packageReference = db.collection("tourPackages").doc(tourId);
+  const lockReference = db.collection("bookingCapacityLocks").doc(tourId);
+  const [lockSnapshot, tourSnapshot] = await Promise.all([
+    transaction.get(lockReference),
+    transaction.get(packageReference),
+  ]);
+  if (!tourSnapshot.exists) throw capacityError();
+  const capacity = Number(tourSnapshot.data().capacity);
+  if (Number.isInteger(capacity)) {
+    const { bookedGuests, reservations } = await readCapacityTransaction({
+      transaction,
+      db,
+      tourId,
+    });
+    const reservedGuests = getReservedGuestCount(
+      reservations,
+      Date.now(),
+      reservationId,
+    );
+    if (bookedGuests + reservedGuests + guests > capacity) {
+      throw capacityError();
+    }
+  }
+  transaction.set(lockReference, {
+    version: Number(lockSnapshot.data()?.version || 0) + 1,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
+function bookingReservationReference(db, reservationId) {
+  return reservationId
+    ? db.collection("bookingReservations").doc(reservationId)
+    : null;
+}
+
+module.exports = {
+  RESERVATION_DURATION_MS,
+  bookingReservationReference,
+  getBookedGuestCount,
+  getReservedGuestCount,
+  readCapacityTransaction,
+  recordBookingWithinCapacity,
+  reserveBookingCapacity,
+};

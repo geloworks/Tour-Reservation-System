@@ -70,6 +70,36 @@ export function submitOperatorApplication(user, application) {
   });
 }
 
+export function updateOperatorTour(user, tourId, packageData) {
+  return operatorRequest(
+    user,
+    `/api/operator/tours/${encodeURIComponent(tourId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ action: "update", packageData }),
+    },
+  );
+}
+
+export function scheduleOperatorTour(user, tourId, date) {
+  return operatorRequest(
+    user,
+    `/api/operator/tours/${encodeURIComponent(tourId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ action: "schedule", date }),
+    },
+  );
+}
+
+export function deleteOperatorTour(user, tourId) {
+  return operatorRequest(
+    user,
+    `/api/operator/tours/${encodeURIComponent(tourId)}`,
+    { method: "DELETE" },
+  );
+}
+
 export async function loadOperatorApplications(user) {
   const data = await operatorRequest(user, "/api/admin/operator-applications");
   return data.applications;
