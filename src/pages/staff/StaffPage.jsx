@@ -1,4 +1,16 @@
-import { addDoc, collection, onSnapshot, serverTimestamp, updateDoc, doc } from "firebase/firestore";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+} from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import { useEffect, useState } from "react";
 import LogoutModal from "../../components/common/LogoutModal.jsx";
@@ -29,6 +41,7 @@ const initialData = {
   packages: [],
   bookings: [],
   messages: [],
+  reviews: [],
 };
 
 function Staff({ user }) {
@@ -43,8 +56,6 @@ function Staff({ user }) {
   useEffect(() => {
     const collections = {
       destinations: "tours",
-      packages: "tourPackages",
-      bookings: "bookings",
       messages: "contactMessages",
     };
     const unsubscribers = Object.entries(collections).map(([key, name]) =>
@@ -69,6 +80,101 @@ function Staff({ user }) {
     );
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
+
+  useEffect(() => {
+    const packagesQuery = query(
+      collection(db, "tourPackages"),
+      where("createdBy", "==", user.uid),
+    );
+    return onSnapshot(
+      packagesQuery,
+      (snapshot) => {
+        const packages = snapshot.docs.map((item) => ({
+          id: item.id,
+          ...item.data(),
+        }));
+        setData((current) => ({ ...current, packages }));
+        setReady((current) =>
+          current.includes("packages") ? current : [...current, "packages"],
+        );
+      },
+      (error) => {
+        console.error("Unable to load operator packages:", error);
+        setErrorMessage("Unable to load your packages. Check your Firestore rules.");
+        setReady((current) =>
+          current.includes("packages") ? current : [...current, "packages"],
+        );
+      },
+    );
+  }, [user.uid]);
+
+  useEffect(() => {
+    const packageIds = data.packages.map((tourPackage) => tourPackage.id);
+    if (!packageIds.length) {
+      setData((current) => ({ ...current, bookings: [], reviews: [] }));
+      setReady((current) => [
+        ...new Set([...current, "bookings", "reviews"]),
+      ]);
+      return undefined;
+    }
+
+    const reviewGroups = new Map();
+    const bookingGroups = new Map();
+    const unsubscribers = packageIds.flatMap((packageId) => [
+      onSnapshot(
+        query(collection(db, "reviews"), where("tourId", "==", packageId)),
+        (snapshot) => {
+          reviewGroups.set(
+            packageId,
+            snapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
+          );
+          setData((current) => ({
+            ...current,
+            reviews: [...reviewGroups.values()].flat(),
+          }));
+          setReady((current) =>
+            current.includes("reviews") ? current : [...current, "reviews"],
+          );
+        },
+        (error) => {
+          console.error(`Unable to load reviews for package ${packageId}:`, error);
+          setErrorMessage("Unable to load customer feedback. Check your Firestore rules.");
+          setReady((current) =>
+            current.includes("reviews") ? current : [...current, "reviews"],
+          );
+        },
+      ),
+      ...["packageId", "tourId"].map((field) =>
+        onSnapshot(
+          query(collection(db, "bookings"), where(field, "==", packageId)),
+          (snapshot) => {
+            bookingGroups.set(
+              `${field}:${packageId}`,
+              snapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
+            );
+            const uniqueBookings = new Map(
+              [...bookingGroups.values()].flat().map((booking) => [booking.id, booking]),
+            );
+            setData((current) => ({
+              ...current,
+              bookings: [...uniqueBookings.values()],
+            }));
+            setReady((current) =>
+              current.includes("bookings") ? current : [...current, "bookings"],
+            );
+          },
+          (error) => {
+            console.error(`Unable to load bookings for package ${packageId}:`, error);
+            setErrorMessage("Unable to load your package bookings. Check your Firestore rules.");
+            setReady((current) =>
+              current.includes("bookings") ? current : [...current, "bookings"],
+            );
+          },
+        ),
+      ),
+    ]);
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [data.packages]);
 
   async function createPackage(packageData) {
     setErrorMessage("");
@@ -105,6 +211,86 @@ function Staff({ user }) {
         error?.code === "permission-denied"
           ? "Unable to create the package. Check your Firestore rules."
           : "Unable to create the package. Please try again.",
+      );
+      return false;
+    }
+  }
+
+  async function updatePackage(tourPackage, packageData) {
+    setErrorMessage("");
+    try {
+      const { destination, ...details } = packageData;
+      if (tourPackage.createdBy !== user.uid) {
+        setErrorMessage("You can only edit packages you created.");
+        return false;
+      }
+      await updateDoc(doc(db, "tourPackages", tourPackage.id), {
+        destinationId: tourPackage.destinationId || destination.id || "",
+        name: details.name,
+        place: destination.place || "",
+        category: destination.category || "",
+        image: destination.image || "",
+        imageAlt: destination.imageAlt || destination.name || "",
+        imageSource: destination.imageSource || "",
+        latitude: destination.latitude ?? null,
+        longitude: destination.longitude ?? null,
+        price: details.price,
+        date: details.date,
+        days: details.days,
+        capacity: details.capacity,
+        itineraries: details.itineraries,
+        status: "Pending",
+        reviewedAt: deleteField(),
+        reviewedBy: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+      await recordActivity(user, "tour_package_updated", `Updated package: ${details.name}`).catch(
+        (error) => console.error("Unable to record package activity:", error),
+      );
+      return true;
+    } catch (error) {
+      console.error("Unable to update tour package:", error);
+      setErrorMessage(
+        error?.code === "permission-denied"
+          ? "Unable to update the package. Check your Firestore rules."
+          : "Unable to update the package. Please try again.",
+      );
+      return false;
+    }
+  }
+
+  async function removePackage(tourPackage) {
+    if (tourPackage.createdBy !== user.uid) {
+      setErrorMessage("You can only delete packages you created.");
+      return false;
+    }
+    setErrorMessage("");
+    try {
+      const [packageBookings, tourBookings] = await Promise.all([
+        getDocs(
+          query(collection(db, "bookings"), where("packageId", "==", tourPackage.id)),
+        ),
+        getDocs(
+          query(collection(db, "bookings"), where("tourId", "==", tourPackage.id)),
+        ),
+      ]);
+      if (!packageBookings.empty || !tourBookings.empty) {
+        setErrorMessage(
+          "This package has booking history and cannot be deleted. Keep it for those records.",
+        );
+        return false;
+      }
+      await deleteDoc(doc(db, "tourPackages", tourPackage.id));
+      await recordActivity(user, "tour_package_deleted", `Deleted package: ${tourPackage.name}`).catch(
+        (error) => console.error("Unable to record package activity:", error),
+      );
+      return true;
+    } catch (error) {
+      console.error("Unable to delete tour package:", error);
+      setErrorMessage(
+        error?.code === "permission-denied"
+          ? "Unable to delete the package. Check your Firestore rules."
+          : "Unable to delete the package. Please try again.",
       );
       return false;
     }
@@ -178,7 +364,15 @@ function Staff({ user }) {
           ) : section === "Dashboard" ? (
             <StaffDashboard destinations={data.destinations} packages={data.packages} bookings={data.bookings} />
           ) : section === "Tour Packages" ? (
-            <StaffTourPackages destinations={data.destinations} packages={data.packages} onCreatePackage={createPackage} />
+            <StaffTourPackages
+              destinations={data.destinations}
+              packages={data.packages}
+              bookings={data.bookings}
+              reviews={data.reviews}
+              onCreatePackage={createPackage}
+              onUpdatePackage={updatePackage}
+              onDeletePackage={removePackage}
+            />
           ) : section === "Booking Requests" ? (
             <StaffBookingRequests bookings={data.bookings} onStatusChange={updateBookingStatus} updatingBookingId={updatingBookingId} />
           ) : section === "Pending Tours" ? (

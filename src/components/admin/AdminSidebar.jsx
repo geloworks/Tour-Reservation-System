@@ -2,13 +2,11 @@ import { auth } from "../../services/firebase/firebase.js";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
-import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import MailOutlineIcon from "@mui/icons-material/MailOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutlineOutlined";
-import HowToRegOutlinedIcon from "@mui/icons-material/HowToRegOutlined";
 import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import logo from "../../assets/logo.jpg";
@@ -18,11 +16,9 @@ const sectionIcons = {
   "Tour Management": MapOutlinedIcon,
   "User Management": PeopleOutlineIcon,
   "Operator Management": SupportAgentOutlinedIcon,
-  "Operator Applications": HowToRegOutlinedIcon,
   Bookings: BookOnlineOutlinedIcon,
   "Schedule Oversight": CalendarMonthOutlinedIcon,
   "Cancellation & Refunds": BookOnlineOutlinedIcon,
-  "Review Moderation": RateReviewOutlinedIcon,
   Messages: MailOutlineIcon,
   Sales: AnalyticsOutlinedIcon,
   Settings: SettingsOutlinedIcon,

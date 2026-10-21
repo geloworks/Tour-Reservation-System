@@ -29,13 +29,6 @@ export function Dashboard({ data, earnings, activities = [] }) {
           </article>
         ))}
       </div>
-      <section className="rounded-2xl border border-[#e3e9e3] bg-white p-6 shadow-sm">
-        <h2 className="text-base font-semibold">Welcome back</h2>
-        <p className="mt-2 text-sm leading-6 text-[#7b8980]">
-          Use the sidebar to manage tours, review bookings, manage user roles,
-          and monitor sales.
-        </p>
-      </section>
       <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
         <div className="border-b border-[#edf0eb] p-6">
           <h2 className="text-base font-semibold">Recent activity</h2>
@@ -102,6 +95,11 @@ export function Tours({
   deleteTour,
   showModal,
   setShowModal,
+  reviews,
+  reviewReports,
+  onSetReviewVisibility,
+  onDeleteReview,
+  onResolveReviewReport,
 }) {
   const fields = [
     "name",
@@ -188,6 +186,21 @@ export function Tours({
         <TourPackageManagement
           packages={packages}
           onReview={onReviewPackage}
+        />
+      </section>
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold">Customer reviews & reports</h2>
+          <p className="mt-1 text-sm text-[#7b8980]">
+            Moderate customer feedback and review reports for tours.
+          </p>
+        </div>
+        <ReviewModeration
+          reviews={reviews}
+          reports={reviewReports}
+          onSetVisibility={onSetReviewVisibility}
+          onDeleteReview={onDeleteReview}
+          onResolveReport={onResolveReviewReport}
         />
       </section>
       {showModal && (
@@ -567,6 +580,11 @@ export function Operators({
   saveUser,
   showModal,
   setShowModal,
+  applications,
+  applicationsError,
+  isLoadingApplications,
+  updatingUserId,
+  onReviewApplication,
 }) {
   const [search, setSearch] = useState("");
   const operators = users.filter((user) => isOperatorRole(user.role));
@@ -578,6 +596,13 @@ export function Operators({
 
   return (
     <div className="space-y-6">
+      <OperatorApplications
+        applications={applications}
+        error={applicationsError}
+        isLoading={isLoadingApplications}
+        updatingUserId={updatingUserId}
+        onReview={onReviewApplication}
+      />
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-lg font-semibold">Operator accounts</h2>

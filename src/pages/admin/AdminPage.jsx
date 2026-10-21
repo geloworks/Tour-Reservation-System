@@ -20,11 +20,9 @@ import {
   CancellationRefundMonitoring,
   Dashboard,
   Operators,
-  ReviewModeration,
   ScheduleOversight,
   Sales,
   Tours,
-  OperatorApplications,
   Users,
 } from "../../components/admin/AdminContent.jsx";
 import LogoutModal from "../../components/common/LogoutModal.jsx";
@@ -41,11 +39,9 @@ const sections = [
   "Tour Management",
   "User Management",
   "Operator Management",
-  "Operator Applications",
   "Bookings",
   "Schedule Oversight",
   "Cancellation & Refunds",
-  "Review Moderation",
   "Sales",
   "Settings",
 ];
@@ -532,6 +528,11 @@ function Admin() {
                   deleteTour={deleteTour}
                   showModal={showTourModal}
                   setShowModal={setShowTourModal}
+                  reviews={data.reviews}
+                  reviewReports={data.reviewReports}
+                  onSetReviewVisibility={setReviewVisibility}
+                  onDeleteReview={removeReview}
+                  onResolveReviewReport={resolveReviewReport}
                 />
               )}
               {section === "User Management" && (
@@ -554,15 +555,11 @@ function Admin() {
                   saveUser={saveUser}
                   showModal={showUserModal}
                   setShowModal={setShowUserModal}
-                />
-              )}
-              {section === "Operator Applications" && (
-                <OperatorApplications
                   applications={operatorApplications}
-                  error={operatorApplicationsError}
-                  isLoading={isLoadingApplications}
+                  applicationsError={operatorApplicationsError}
+                  isLoadingApplications={isLoadingApplications}
                   updatingUserId={updatingApplicationUserId}
-                  onReview={reviewApplication}
+                  onReviewApplication={reviewApplication}
                 />
               )}
               {section === "Bookings" && <Bookings bookings={data.bookings} />}
@@ -579,15 +576,6 @@ function Admin() {
                   updatingBookingId={updatingApplicationUserId}
                   onReject={declineCancellationRequest}
                   onRefund={approveCancellationAndRefund}
-                />
-              )}
-              {section === "Review Moderation" && (
-                <ReviewModeration
-                  reviews={data.reviews}
-                  reports={data.reviewReports}
-                  onSetVisibility={setReviewVisibility}
-                  onDeleteReview={removeReview}
-                  onResolveReport={resolveReviewReport}
                 />
               )}
               {section === "Sales" && (

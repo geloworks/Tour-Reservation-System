@@ -36,19 +36,30 @@ export function StaffDashboard({ destinations, packages, bookings }) {
           </article>
         ))}
       </div>
-      <section className="rounded-2xl border border-[#e3e9e3] bg-white p-6 shadow-sm">
-        <h2 className="text-base font-semibold">Welcome to the staff workspace</h2>
-        <p className="mt-2 text-sm leading-6 text-[#7b8980]">
-          Build packages from approved destinations, review customer requests, and keep track of confirmed tours.
-        </p>
-      </section>
     </div>
   );
 }
 
-export function StaffTourPackages({ destinations, packages, onCreatePackage }) {
+export function StaffTourPackages({
+  destinations,
+  packages,
+  bookings,
+  reviews,
+  onCreatePackage,
+  onUpdatePackage,
+  onDeletePackage,
+}) {
   const [search, setSearch] = useState("");
   const [selectedDestination, setSelectedDestination] = useState(null);
+  const [editingPackage, setEditingPackage] = useState(null);
+  const [pendingDeletion, setPendingDeletion] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const bookingCounts = new Map();
+  bookings.forEach((booking) => {
+    const packageId = booking.packageId || booking.tourId;
+    if (!packageId) return;
+    bookingCounts.set(packageId, (bookingCounts.get(packageId) || 0) + 1);
+  });
   const filteredDestinations = destinations.filter((destination) =>
     `${destination.name} ${destination.place} ${destination.category}`
       .toLowerCase()
@@ -112,10 +123,10 @@ export function StaffTourPackages({ destinations, packages, onCreatePackage }) {
       </section>
 
       <section>
-        <h2 className="mb-4 text-base font-semibold">Created packages</h2>
+        <h2 className="mb-4 text-base font-semibold">Your packages</h2>
         {packages.length ? (
           <div className="overflow-x-auto rounded-xl border border-[#e3e9e3] bg-white">
-            <table className="w-full min-w-160 text-left text-sm">
+            <table className="w-full min-w-225 text-left text-sm">
               <thead>
                 <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
                   <th className="px-5 py-3">Package</th>
@@ -124,6 +135,8 @@ export function StaffTourPackages({ destinations, packages, onCreatePackage }) {
                   <th className="px-5 py-3">Price</th>
                   <th className="px-5 py-3">Stops</th>
                   <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Bookings</th>
+                  <th className="px-5 py-3">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -138,6 +151,31 @@ export function StaffTourPackages({ destinations, packages, onCreatePackage }) {
                     <td className="px-5 py-4 font-semibold">{peso.format(Number(tourPackage.price || 0))}</td>
                     <td className="px-5 py-4">{tourPackage.itineraries?.length || 0}</td>
                     <td className="px-5 py-4">{tourPackage.status || "Active"}</td>
+                    <td className="px-5 py-4">{bookingCounts.get(tourPackage.id) || 0}</td>
+                    <td className="px-5 py-4">
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingPackage(tourPackage)}
+                          className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDeletion(tourPackage)}
+                          disabled={Boolean(bookingCounts.get(tourPackage.id))}
+                          title={
+                            bookingCounts.get(tourPackage.id)
+                              ? "Packages with booking history cannot be deleted."
+                              : undefined
+                          }
+                          className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -159,12 +197,141 @@ export function StaffTourPackages({ destinations, packages, onCreatePackage }) {
           }}
         />
       )}
+      {editingPackage && (
+        <PackageModal
+          key={editingPackage.id}
+          destination={{
+            ...destinations.find((item) => item.id === editingPackage.destinationId),
+            ...editingPackage,
+            id: editingPackage.destinationId || "",
+          }}
+          initialPackage={editingPackage}
+          onClose={() => setEditingPackage(null)}
+          onSave={async (packageData) => {
+            const saved = await onUpdatePackage(editingPackage, packageData);
+            if (saved) setEditingPackage(null);
+            return saved;
+          }}
+        />
+      )}
+      {pendingDeletion && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-package-title"
+            className="w-full max-w-sm rounded-3xl bg-[#fcfaf6] p-7 shadow-2xl"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a24a43]">
+              Delete package
+            </p>
+            <h2 id="delete-package-title" className="mt-2 text-2xl font-bold">
+              Remove this package?
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#686d64]">
+              <strong>{pendingDeletion.name}</strong> will be removed. Packages
+              with booking history cannot be deleted so reservation records stay intact.
+            </p>
+            <div className="mt-7 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingDeletion(null)}
+                disabled={isDeleting}
+                className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53]"
+              >
+                Keep package
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={async () => {
+                  setIsDeleting(true);
+                  try {
+                    const deleted = await onDeletePackage(pendingDeletion);
+                    if (deleted) setPendingDeletion(null);
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                className="rounded-full bg-[#a24a43] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {isDeleting ? "Deleting..." : "Delete package"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      <section>
+        <h2 className="mb-4 text-base font-semibold">Customer feedback</h2>
+        {reviews.some(
+          (review) =>
+            review.status !== "Hidden"
+            && Number(review.rating) >= 1
+            && Number(review.rating) <= 5,
+        ) ? (
+          <div className="space-y-3">
+            {reviews
+              .filter((review) => review.status !== "Hidden")
+              .filter(
+                (review) =>
+                  Number(review.rating) >= 1 && Number(review.rating) <= 5,
+              )
+              .sort((first, second) => {
+                const firstDate = first.createdAt?.toDate?.()?.getTime() || 0;
+                const secondDate = second.createdAt?.toDate?.()?.getTime() || 0;
+                return secondDate - firstDate;
+              })
+              .map((review) => {
+                const tourPackage = packages.find(
+                  (item) => item.id === review.tourId,
+                );
+                const reviewDate =
+                  review.createdAt?.toDate?.() || new Date(review.createdAt || 0);
+                return (
+                  <article
+                    key={review.id}
+                    className="rounded-xl border border-[#e3e9e3] bg-white p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold">
+                        {review.customerName || review.userName || "Traveler"}
+                      </p>
+                      <p className="text-sm font-semibold text-[#a87526]">
+                        {"★".repeat(Math.max(0, Math.min(5, Number(review.rating) || 0)))}{" "}
+                        {review.rating} / 5
+                      </p>
+                    </div>
+                    <p className="mt-1 text-xs text-[#718078]">
+                      {tourPackage?.name || "Tour package"} ·{" "}
+                      {Number.isNaN(reviewDate.getTime())
+                        ? "Date unavailable"
+                        : reviewDate.toLocaleDateString()}
+                    </p>
+                    <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#59635b]">
+                      {review.comment || "No written comment."}
+                    </p>
+                  </article>
+                );
+              })}
+          </div>
+        ) : (
+          <EmptyState>No feedback has been submitted for your packages yet.</EmptyState>
+        )}
+      </section>
     </div>
   );
 }
 
-function PackageModal({ destination, onClose, onSave }) {
-  const [itineraries, setItineraries] = useState([{ landmark: "", hours: "", minutes: "" }]);
+function PackageModal({ destination, initialPackage, onClose, onSave }) {
+  const [itineraries, setItineraries] = useState(() =>
+    initialPackage?.itineraries?.length
+      ? initialPackage.itineraries.map((item) => ({
+          landmark: item.landmark || "",
+          hours: String(item.hours ?? ""),
+          minutes: String(item.minutes ?? ""),
+        }))
+      : [{ landmark: "", hours: "", minutes: "" }],
+  );
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesError, setPlacesError] = useState(false);
@@ -276,7 +443,7 @@ function PackageModal({ destination, onClose, onSave }) {
       });
       if (!saved) setError("We could not save the package. Please try again.");
     } catch (saveError) {
-      console.error("Unable to create tour package:", saveError);
+      console.error("Unable to save tour package:", saveError);
       setError("We could not save the package. Please try again.");
     } finally {
       setSaving(false);
@@ -296,7 +463,9 @@ function PackageModal({ destination, onClose, onSave }) {
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">{destination.place}</p>
-            <h2 id="package-modal-title" className="mt-2 font-serif text-3xl">Build a tour package</h2>
+            <h2 id="package-modal-title" className="mt-2 font-serif text-3xl">
+              {initialPackage ? "Edit tour package" : "Build a tour package"}
+            </h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close package form" className="text-2xl leading-none text-[#686b64]">×</button>
         </div>
@@ -304,23 +473,23 @@ function PackageModal({ destination, onClose, onSave }) {
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="text-xs font-semibold text-[#59675e] sm:col-span-3">
               Package name
-              <input name="name" defaultValue={`${destination.name} Highlights`} required maxLength={100} className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
+              <input name="name" defaultValue={initialPackage?.name || `${destination.name} Highlights`} required maxLength={100} className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
             </label>
             <label className="text-xs font-semibold text-[#59675e]">
               Price per person (PHP)
-              <input name="price" type="number" min="0" step="0.01" required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
+              <input name="price" type="number" min="0" step="0.01" defaultValue={initialPackage?.price ?? ""} required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
             </label>
             <label className="text-xs font-semibold text-[#59675e]">
               Date
-              <input name="date" type="date" required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
+              <input name="date" type="date" defaultValue={initialPackage?.date || ""} required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
             </label>
             <label className="text-xs font-semibold text-[#59675e]">
               Days
-              <input name="days" type="number" min="1" step="1" required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
+              <input name="days" type="number" min="1" step="1" defaultValue={initialPackage?.days ?? ""} required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
             </label>
             <label className="text-xs font-semibold text-[#59675e]">
               Guest capacity
-              <input name="capacity" type="number" min="1" max="500" step="1" required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
+              <input name="capacity" type="number" min="1" max="500" step="1" defaultValue={initialPackage?.capacity ?? ""} required className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal" />
             </label>
           </div>
 
@@ -405,7 +574,7 @@ function PackageModal({ destination, onClose, onSave }) {
           <div className="flex justify-end gap-3 border-t border-[#e4e2db] pt-5">
             <button type="button" onClick={onClose} className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53]">Cancel</button>
             <button type="submit" disabled={saving} className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60">
-              {saving ? "Saving..." : "Create package"}
+              {saving ? "Saving..." : initialPackage ? "Save changes" : "Create package"}
             </button>
           </div>
         </form>
