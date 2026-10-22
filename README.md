@@ -1,14 +1,21 @@
-# Tour Booking System
+# Elsewhere - Tour and Travel Booking System Architecture
 
 A React and Vite tour-booking application with Firebase Authentication and
 Firestore, plus an Express server for Stripe payments.
 
 ## Project layout
 
-- `src/app/` contains the application shell and React Router route definitions.
+- `src/App.jsx` contains the application shell and React Router route definitions.
 - `src/main.jsx` is the browser entry point and mounts the app shell.
 - `src/pages/` contains customer, admin, staff, and authentication pages grouped
   by audience.
+- Customers can request booking modifications from their booking history;
+  operators review those requests in the staff workspace.
+- When an administrator cancels or restores a departure, affected customers
+  receive a notice in their notifications page and unread notification badge.
+  This notice does not automatically change booking status or issue refunds.
+- Operators can review revenue trends and all-time booking/traveler totals
+  for their own confirmed, paid bookings under **Earnings & Reports**.
 - `src/components/common/` contains shared UI; `admin/`, `customer/`, and
   `staff/` contain role-specific components.
 - `src/services/firebase/` initializes the browser Firebase SDK and contains

@@ -17,7 +17,12 @@ import { recordActivity } from "../../services/firebase/activity.js";
 const AuthModal = lazy(() => import("./AuthModal.jsx"));
 
 function bookingNotificationTimestamp(booking) {
-  const value = booking.updatedAt || booking.paidAt || booking.createdAt || 0;
+  const value =
+    booking.departureNotification?.updatedAt
+    || booking.updatedAt
+    || booking.paidAt
+    || booking.createdAt
+    || 0;
   const date = value?.toDate?.() || new Date(value);
   return Number.isNaN(date.getTime()) ? 0 : date.getTime();
 }
@@ -258,7 +263,7 @@ function Navbar() {
             </Link>
           )}
         </nav>
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden min-w-44 items-center justify-end gap-3 lg:flex">
           {user ? (
             <>
               <Link

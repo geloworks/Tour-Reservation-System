@@ -48,7 +48,6 @@ export function Tours({
         </div>
       </div>
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold">Operator tour packages</h2>
         <TourPackageManagement
           packages={packages}
           onReview={onReviewPackage}

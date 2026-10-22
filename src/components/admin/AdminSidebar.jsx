@@ -10,7 +10,6 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutlineOutlined";
 import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
-import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import logo from "../../assets/logo-128.jpg";
 
 const sectionIcons = {
@@ -23,7 +22,6 @@ const sectionIcons = {
   "Cancellation & Refunds": BookOnlineOutlinedIcon,
   Messages: MailOutlineIcon,
   "Sales & Earnings": AnalyticsOutlinedIcon,
-  Settings: SettingsOutlinedIcon,
 };
 
 function AdminSidebar({ sections, activeSection, onSectionChange, onLogout }) {

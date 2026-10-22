@@ -12,12 +12,20 @@ import Navbar from "../../components/customer/Navbar.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
 
 function notificationDate(booking) {
-  const value = booking.updatedAt || booking.paidAt || booking.createdAt || 0;
+  const value =
+    booking.departureNotification?.updatedAt
+    || booking.updatedAt
+    || booking.paidAt
+    || booking.createdAt
+    || 0;
   const date = value?.toDate?.() || new Date(value);
   return Number.isNaN(date.getTime()) ? new Date(0) : date;
 }
 
 function notificationForBooking(booking) {
+  if (booking.departureNotification?.title && booking.departureNotification?.message) {
+    return booking.departureNotification;
+  }
   const status = String(booking.status || "Pending").toLowerCase();
   const tourName = booking.tourName || "your tour";
   const messages = {
@@ -102,7 +110,7 @@ function CustomerNotifications() {
           Notifications
         </h1>
         <p className="mt-3 max-w-xl text-sm leading-6 text-[#7a7b75]">
-          Reservation confirmations and status updates appear here as they happen.
+          Reservation confirmations, status updates, and tour departure notices appear here.
         </p>
 
         {user === undefined ? (
@@ -167,7 +175,11 @@ function CustomerNotifications() {
                       </p>
                     </div>
                     <span className="w-fit rounded-full bg-[#f5f6f1] px-3 py-1.5 text-xs font-medium text-[#596b58]">
-                      {booking.status || "Pending"}
+                      {booking.departureNotification?.status === "Cancelled"
+                        ? "Departure cancelled"
+                        : booking.departureNotification?.status === "Active"
+                          ? "Departure restored"
+                          : booking.status || "Pending"}
                     </span>
                   </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0eb] pt-4">

@@ -173,13 +173,17 @@ function App() {
   }, [navigate]);
 
   useEffect(() => {
+    let notificationTimer;
     function showNotification(event) {
       setNotification(event.detail.message);
-      window.setTimeout(() => setNotification(""), 4000);
+      window.clearTimeout(notificationTimer);
+      notificationTimer = window.setTimeout(() => setNotification(""), 4000);
     }
     window.addEventListener("auth-notification", showNotification);
-    return () =>
+    return () => {
       window.removeEventListener("auth-notification", showNotification);
+      window.clearTimeout(notificationTimer);
+    };
   }, []);
 
   return (

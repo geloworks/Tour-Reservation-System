@@ -21,6 +21,7 @@ import TourList from "../../components/customer/TourList.jsx";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { auth, db } from "../../services/firebase/firebase.js";
 import { peso } from "../../utils/formatters.js";
+import { notifySuccess } from "../../utils/notifications.js";
 import { calculatePackageTotal, getPackageStartingPrice } from "../../utils/packagePricing.js";
 import {
   getNearbyPlaces,
@@ -147,6 +148,7 @@ function Customer() {
       setReportedReviewIds((current) => [...current, review.id]);
       setReportingReviewId(null);
       setReviewReportMessage("Thank you. Your report has been sent to the admin team.");
+      notifySuccess("Review report submitted successfully.");
     } catch (error) {
       console.error("Unable to report review:", error);
       setReviewReportMessage("We could not send this report. Please try again.");
@@ -154,7 +156,11 @@ function Customer() {
   }
 
   useEffect(() => {
-    if (!isTourPage || isLoadingTours) return;
+    if (!isTourPage) {
+      setDetailsTour(null);
+      return;
+    }
+    if (isLoadingTours) return;
     const tour = publicTours.find((item) => item.id === tourId);
     setDetailsTour(tour || null);
   }, [isTourPage, isLoadingTours, tourId, publicTours]);
@@ -384,20 +390,6 @@ function Customer() {
                   {detailsTour.place}
                 </p>
               </div>
-              <button
-                type="button"
-                aria-label="Close tour details"
-                onClick={() => {
-                  if (isTourPage) {
-                    navigate("/trips");
-                  } else {
-                    setDetailsTour(null);
-                  }
-                }}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#e3e9e3] text-2xl leading-none text-[#686b64] transition hover:border-[#315b47] hover:text-[#315b47]"
-              >
-                ×
-              </button>
             </div>
             {isTourPage && (
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[#dfe7df] py-5 px-1 text-sm text-[#7a7b75] lg:px-2">

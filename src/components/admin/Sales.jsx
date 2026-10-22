@@ -4,7 +4,11 @@ import { peso } from "../../utils/formatters.js";
 
 
 
-export function Sales({ bookings }) {
+export function Sales({
+  bookings,
+  title = "Sales & Earnings",
+  description = "Sales & Earnings generated from confirmed bookings",
+}) {
   const [period, setPeriod] = useState("month");
   const [selectedDate, setSelectedDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
@@ -69,7 +73,9 @@ export function Sales({ bookings }) {
     const periodBuckets = buckets.map((bucket) => ({ ...bucket }));
     let total = 0;
     bookings
-      .filter((booking) => booking.status === "Confirmed")
+      .filter(
+        (booking) => String(booking.status || "").toLowerCase() === "confirmed",
+      )
       .forEach((booking) => {
         const bookingDate = getBookingDate(booking);
         if (!bookingDate || bookingDate < start || bookingDate >= end) return;
@@ -88,9 +94,9 @@ export function Sales({ bookings }) {
     <section className="rounded-2xl border border-[#e3e9e3] bg-white p-6 shadow-sm">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div>
-          <h2 className="text-xl font-bold">Sales & Earnings</h2>
+          <h2 className="text-xl font-bold">{title}</h2>
           <p className="mt-1 text-sm text-[#7a8780]">
-            Sales & Earnings generated from confirmed bookings
+            {description}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">

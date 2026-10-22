@@ -4,11 +4,13 @@ import { peso } from "../../utils/formatters.js";
 
 import { Empty, Modal, Panel } from "./AdminShared.jsx";
 import { getTimestamp } from "../../utils/adminUtils.js";
+import ConfirmActionModal from "../common/ConfirmActionModal.jsx";
 
 
 
 export function ScheduleOversight({ packages, bookings, onSetStatus }) {
   const [updatingPackageId, setUpdatingPackageId] = useState(null);
+  const [pendingScheduleCancellation, setPendingScheduleCancellation] = useState(null);
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const bookingCounts = useMemo(() => {
     const counts = new Map();
@@ -107,12 +109,13 @@ export function ScheduleOversight({ packages, bookings, onSetStatus }) {
                 <td className="px-5 py-4">
                   <button
                     type="button"
-                    onClick={() =>
-                      changeStatus(
-                        item,
-                        item.status === "Cancelled" ? "Active" : "Cancelled",
-                      )
-                    }
+                    onClick={() => {
+                      if (item.status === "Cancelled") {
+                        changeStatus(item, "Active");
+                      } else {
+                        setPendingScheduleCancellation(item);
+                      }
+                    }}
                     disabled={updatingPackageId === item.id}
                     className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
                   >
@@ -142,6 +145,21 @@ export function ScheduleOversight({ packages, bookings, onSetStatus }) {
       <Panel title={`Cancelled departures (${cancelled.length})`}>
         {renderScheduleRows(cancelled, "There are no cancelled departures.")}
       </Panel>
+      {pendingScheduleCancellation && (
+        <ConfirmActionModal
+          eyebrow="Cancel departure"
+          title="Cancel this departure?"
+          message={`This will cancel ${pendingScheduleCancellation.name || "this departure"} and send a cancellation notice to customers with active bookings. Booking and payment statuses will not change automatically.`}
+          actionLabel="Cancel departure"
+          isDestructive
+          isSubmitting={updatingPackageId === pendingScheduleCancellation.id}
+          onCancel={() => setPendingScheduleCancellation(null)}
+          onConfirm={async () => {
+            await changeStatus(pendingScheduleCancellation, "Cancelled");
+            setPendingScheduleCancellation(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -190,6 +208,8 @@ export function CancellationRefundMonitoring({
   onRefund,
 }) {
   const [selectedReasonBooking, setSelectedReasonBooking] = useState(null);
+  const [pendingCancellationAction, setPendingCancellationAction] = useState(null);
+  const [isConfirmingCancellation, setIsConfirmingCancellation] = useState(false);
   const requests = bookings
     .filter(
       (booking) =>
@@ -233,7 +253,9 @@ export function CancellationRefundMonitoring({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => onReject(booking)}
+                    onClick={() =>
+                      setPendingCancellationAction({ booking, action: "reject" })
+                    }
                     disabled={updatingBookingId === booking.id}
                     className="rounded-lg bg-[#edf5ee] px-4 py-2.5 text-xs font-semibold text-[#315b47] disabled:opacity-50"
                   >
@@ -243,7 +265,9 @@ export function CancellationRefundMonitoring({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onRefund(booking)}
+                    onClick={() =>
+                      setPendingCancellationAction({ booking, action: "refund" })
+                    }
                     disabled={updatingBookingId === booking.id}
                     className="rounded-lg bg-[#fff1ef] px-4 py-2.5 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
                   >
@@ -276,6 +300,46 @@ export function CancellationRefundMonitoring({
             </p>
           </div>
         </Modal>
+      )}
+      {pendingCancellationAction && (
+        <ConfirmActionModal
+          eyebrow={
+            pendingCancellationAction.action === "refund"
+              ? "Cancellation and refund"
+              : "Decline cancellation request"
+          }
+          title={
+            pendingCancellationAction.action === "refund"
+              ? "Approve cancellation and issue refund?"
+              : "Decline this cancellation request?"
+          }
+          message={
+            pendingCancellationAction.action === "refund"
+              ? `This will cancel ${pendingCancellationAction.booking.tourName || "the booking"} and issue a ${Number(pendingCancellationAction.booking.cancellationRefundPercentage ?? 100)}% refund (${peso.format(Number(pendingCancellationAction.booking.amount || 0) * Number(pendingCancellationAction.booking.cancellationRefundPercentage ?? 100) / 100)}). This cannot be undone.`
+              : `This will decline the cancellation request for ${pendingCancellationAction.booking.tourName || "this booking"}. The booking remains active.`
+          }
+          actionLabel={
+            pendingCancellationAction.action === "refund"
+              ? "Approve & refund"
+              : "Decline request"
+          }
+          isDestructive={pendingCancellationAction.action === "refund"}
+          isSubmitting={isConfirmingCancellation}
+          onCancel={() => setPendingCancellationAction(null)}
+          onConfirm={async () => {
+            setIsConfirmingCancellation(true);
+            try {
+              if (pendingCancellationAction.action === "refund") {
+                await onRefund(pendingCancellationAction.booking);
+              } else {
+                await onReject(pendingCancellationAction.booking);
+              }
+              setPendingCancellationAction(null);
+            } finally {
+              setIsConfirmingCancellation(false);
+            }
+          }}
+        />
       )}
     </Panel>
   );

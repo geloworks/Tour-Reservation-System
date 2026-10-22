@@ -4,11 +4,11 @@ import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
-import MailOutlineIcon from "@mui/icons-material/MailOutlined";
+import EditNoteOutlinedIcon from "@mui/icons-material/EditNoteOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
-import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import logo from "../../assets/logo-128.jpg";
 
 const sectionIcons = {
@@ -16,9 +16,9 @@ const sectionIcons = {
   "Tour Packages": MapOutlinedIcon,
   Departures: CalendarMonthOutlinedIcon,
   "Booking Requests": BookOnlineOutlinedIcon,
+  "Modification Requests": EditNoteOutlinedIcon,
+  "Earnings & Reports": AnalyticsOutlinedIcon,
   "Pending Tours": FactCheckOutlinedIcon,
-  Messages: MailOutlineIcon,
-  Settings: SettingsOutlinedIcon,
 };
 
 function StaffSidebar({ sections, activeSection, onSectionChange, onLogout }) {

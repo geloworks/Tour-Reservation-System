@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { signOut } from "firebase/auth";
-import AdminHeader from "../../components/admin/AdminHeader.jsx";
 import AdminSidebar from "../../components/admin/AdminSidebar.jsx";
-import { AdminLoading } from "../../components/admin/AdminContent.jsx";
+import { AdminLoading, Messages } from "../../components/admin/AdminContent.jsx";
 import LogoutModal from "../../components/common/LogoutModal.jsx";
+import WorkspaceHeader from "../../components/common/WorkspaceHeader.jsx";
 import { auth } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { reviewOperatorApplication } from "../../services/operatorApplications.js";
@@ -18,8 +18,8 @@ import AdminSalesPage from "./AdminSalesPage.jsx";
 import AdminScheduleOversightPage from "./AdminScheduleOversightPage.jsx";
 import AdminTourManagementPage from "./AdminTourManagementPage.jsx";
 import AdminUserManagementPage from "./AdminUserManagementPage.jsx";
-import AdminSettingsPage from "./AdminSettingsPage.jsx";
 import useAdminDashboardData from "./useAdminDashboardData.js";
+import { notifySuccess } from "../../utils/notifications.js";
 
 const sections = [
   "Dashboard",
@@ -29,8 +29,8 @@ const sections = [
   "Bookings",
   "Schedule Oversight",
   "Cancellation & Refunds",
+  "Messages",
   "Sales & Earnings",
-  "Settings",
 ];
 
 function Admin() {
@@ -67,6 +67,9 @@ function Admin() {
           ? "operator_application_approved"
           : "operator_application_rejected",
         `${decision} tour operator application for ${application.applicantName || application.email}`,
+      );
+      notifySuccess(
+        `Operator application ${decision.toLowerCase()} successfully.`,
       );
       await refreshOperatorApplications();
     } catch (error) {
@@ -152,7 +155,7 @@ function Admin() {
         onLogout={() => setShowLogoutModal(true)}
       />
       <main className="pl-20 md:pl-64">
-        <AdminHeader section={section} />
+        <WorkspaceHeader section={section} workspace="Admin" />
         <div className="mx-auto max-w-7xl space-y-6 px-5 py-7 sm:px-8 lg:px-10">
           {errorMessage && (
             <p
@@ -231,11 +234,11 @@ function Admin() {
                   onRefund={approveCancellationAndRefund}
                 />
               )}
+              {section === "Messages" && (
+                <Messages messages={data.contactMessages} />
+              )}
               {section === "Sales & Earnings" && (
                 <AdminSalesPage bookings={data.bookings} earnings={earnings} />
-              )}
-              {section === "Settings" && auth.currentUser && (
-                <AdminSettingsPage user={auth.currentUser} />
               )}
             </>
           )}

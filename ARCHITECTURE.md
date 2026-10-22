@@ -1,4 +1,4 @@
-# Tour Booking System Architecture
+# Tour and Travel Booking System Architecture
 
 ## Overview
 
@@ -38,7 +38,7 @@ src/
     staff/             Staff page
     AuthAction.jsx     Firebase email/action route
   components/
-    common/            Shared UI
+    common/            Shared UI, including the admin/staff workspace header
     admin/             Admin UI
     customer/          Customer UI
     staff/             Staff UI
@@ -59,8 +59,10 @@ server/
 
 ### Frontend loading
 
-- `src/app/App.jsx` lazy-loads route pages so admin, staff, and payment code is
+- `src/App.jsx` lazy-loads route pages so admin, staff, and payment code is
   not bundled into the customer page.
+- Admin and staff pages share `src/components/common/WorkspaceHeader.jsx`;
+  workspace-specific labels and initials remain configured by each page.
 - Admin section pages are composed in `src/pages/admin/AdminPage.jsx`;
   Firestore subscriptions and admin mutations are separated into the admin
   page data hook and `src/services/admin/`.
@@ -79,6 +81,15 @@ server/
   by Firestore Security Rules.
 - Stores the in-progress booking draft in `sessionStorage`. The draft is
   temporary UI state and is not trusted for the final price or payment status.
+- Customers can submit a free-text modification request for a paid booking.
+  The assigned operator can approve or decline it from the staff workspace;
+  reviewing the request does not automatically change booking or payment data.
+- Operators can view revenue charts and per-package booking and traveler
+  totals. The report includes only confirmed, paid bookings for their own
+  packages and does not represent commissions or payout adjustments.
+- Admin departure cancellations and restorations write a notice to each
+  affected active booking. Customer notifications and the unread badge use
+  that notice; booking status and payment/refund data are not changed.
 - Uses Stripe Elements to collect payment details directly through Stripe.
 - Sends the Firebase ID token to the Express service for payment setup.
 

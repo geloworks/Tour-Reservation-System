@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Empty } from "./AdminShared.jsx";
 import { getCategoryLabel } from "../../utils/categoryUtils.js";
+import ConfirmActionModal from "../common/ConfirmActionModal.jsx";
 
 export function CategoryManager({
   categories,
@@ -16,6 +17,7 @@ export function CategoryManager({
   );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [pendingCategoryDeactivation, setPendingCategoryDeactivation] = useState(null);
 
   function hasDuplicate(name, excludedId) {
     const normalizedName = name.trim().toLocaleLowerCase();
@@ -74,13 +76,16 @@ export function CategoryManager({
   async function toggleCategory(category) {
     setSaving(true);
     setError("");
+    let updated = false;
     try {
-      if (!await onSetCategoryActive(category, category.active === false)) {
+      updated = await onSetCategoryActive(category, category.active === false);
+      if (!updated) {
         setError("Unable to update this category. Please try again.");
       }
     } finally {
       setSaving(false);
     }
+    return updated;
   }
 
   return (
@@ -152,7 +157,10 @@ export function CategoryManager({
               )}
               <button
                 type="button"
-                onClick={() => toggleCategory(category)}
+                onClick={() => {
+                  if (isActive) setPendingCategoryDeactivation(category);
+                  else toggleCategory(category);
+                }}
                 disabled={saving}
                 className={`rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 ${
                   isActive
@@ -168,6 +176,22 @@ export function CategoryManager({
           <Empty message="No categories yet. Add one above." />
         )}
       </div>
+      {pendingCategoryDeactivation && (
+        <ConfirmActionModal
+          eyebrow="Deactivate category"
+          title="Deactivate this category?"
+          message={`“${getCategoryLabel(pendingCategoryDeactivation)}” will be removed from new tour selections. Existing tours will keep their category.`}
+          actionLabel="Deactivate"
+          isDestructive
+          isSubmitting={saving}
+          onCancel={() => setPendingCategoryDeactivation(null)}
+          onConfirm={async () => {
+            if (await toggleCategory(pendingCategoryDeactivation)) {
+              setPendingCategoryDeactivation(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

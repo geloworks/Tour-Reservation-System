@@ -6,7 +6,8 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
-import { db } from "../firebase/firebase.js";
+import { auth, db } from "../firebase/firebase.js";
+import { notifySuccess } from "../../utils/notifications.js";
 
 export function createAdminUserActions({
   editingUser,
@@ -17,10 +18,28 @@ export function createAdminUserActions({
   async function saveUser(event) {
     event.preventDefault();
     setErrorMessage("");
+    if (
+      editingUser &&
+      (editingUser.id === auth.currentUser?.uid ||
+        ["admin", "administrator"].includes(
+          String(editingUser.role || "").trim().toLowerCase(),
+        ))
+    ) {
+      setErrorMessage("Admin accounts cannot be changed from User Management.");
+      return false;
+    }
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    const firstName = String(form.get("firstName") || "").trim();
+    const lastName = String(form.get("lastName") || "").trim();
+    if (!firstName || !lastName) {
+      setErrorMessage("Please enter the user's first and last name.");
+      return false;
+    }
     const user = {
-      name: form.get("name"),
+      name: `${firstName} ${lastName}`,
+      firstName,
+      lastName,
       email: form.get("email"),
       role: form.get("role"),
       status: form.get("status"),
@@ -28,7 +47,12 @@ export function createAdminUserActions({
     };
 
     try {
-      if (editingUser) await updateDoc(doc(db, "users", editingUser.id), user);
+      if (editingUser) {
+        await updateDoc(doc(db, "users", editingUser.id), {
+          ...user,
+          middleName: deleteField(),
+        });
+      }
       else {
         await addDoc(collection(db, "users"), {
           ...user,
@@ -39,6 +63,9 @@ export function createAdminUserActions({
       logAdminActivity(
         editingUser ? "user_updated" : "user_created",
         `${editingUser ? "Updated" : "Created"} user: ${user.name || user.email}`,
+      );
+      notifySuccess(
+        `User ${editingUser ? "updated" : "created"} successfully.`,
       );
       setEditingUser(null);
       formElement.reset();
@@ -64,6 +91,7 @@ export function createAdminUserActions({
         "user_archived",
         `Archived user: ${user.name || user.email || user.id}`,
       );
+      notifySuccess("User archived successfully.");
       if (editingUser?.id === user.id) setEditingUser(null);
       return true;
     } catch (error) {
@@ -87,6 +115,7 @@ export function createAdminUserActions({
         "user_unarchived",
         `Unarchived user: ${user.name || user.email || user.id}`,
       );
+      notifySuccess("User restored successfully.");
     } catch (error) {
       console.error("Unable to unarchive user:", error);
       setErrorMessage(

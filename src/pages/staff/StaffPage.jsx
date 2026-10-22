@@ -12,14 +12,14 @@ import {
 import { signOut } from "firebase/auth";
 import { useEffect, useState } from "react";
 import LogoutModal from "../../components/common/LogoutModal.jsx";
-import ProfileSettings from "../../components/common/ProfileSettings.jsx";
-import StaffHeader from "../../components/staff/StaffHeader.jsx";
 import StaffSidebar from "../../components/staff/StaffSidebar.jsx";
+import WorkspaceHeader from "../../components/common/WorkspaceHeader.jsx";
 import {
   StaffBookingRequests,
   StaffDepartures,
   StaffDashboard,
-  StaffMessages,
+  StaffEarningsReports,
+  StaffModificationRequests,
   StaffPendingTours,
   StaffTourPackages,
 } from "../../components/staff/StaffContent.jsx";
@@ -30,22 +30,22 @@ import {
   scheduleOperatorTour,
   updateOperatorTour,
 } from "../../services/operatorApplications.js";
+import { notifySuccess } from "../../utils/notifications.js";
 
 const sections = [
   "Dashboard",
   "Tour Packages",
   "Departures",
   "Booking Requests",
+  "Modification Requests",
+  "Earnings & Reports",
   "Pending Tours",
-  "Messages",
-  "Settings",
 ];
 
 const initialData = {
   packages: [],
   categories: [],
   bookings: [],
-  messages: [],
   reviews: [],
 };
 
@@ -59,10 +59,7 @@ function Staff({ user }) {
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   useEffect(() => {
-    const unsubscribers = [
-      ["messages", "contactMessages"],
-      ["categories", "categories"],
-    ].map(([key, name]) =>
+    const unsubscribers = [["categories", "categories"]].map(([key, name]) =>
       onSnapshot(
         collection(db, name),
         (snapshot) => {
@@ -207,6 +204,7 @@ function Staff({ user }) {
       await recordActivity(user, "tour_package_created", `Submitted package for approval: ${packageData.name}`).catch(
         (error) => console.error("Unable to record package activity:", error),
       );
+      notifySuccess("Tour package submitted successfully.");
       return true;
     } catch (error) {
       console.error("Unable to create tour package:", error);
@@ -236,6 +234,7 @@ function Staff({ user }) {
       await recordActivity(user, "tour_package_updated", `Updated package: ${packageData.name}`).catch(
         (error) => console.error("Unable to record package activity:", error),
       );
+      notifySuccess("Tour package updated successfully.");
       return true;
     } catch (error) {
       console.error("Unable to update tour package:", error);
@@ -302,6 +301,11 @@ function Staff({ user }) {
         nextDate ? "tour_departure_scheduled" : "tour_departure_removed",
         `${nextDate ? "Scheduled" : "Removed"} departure for ${tourPackage.name}`,
       ).catch((error) => console.error("Unable to record departure activity:", error));
+      notifySuccess(
+        nextDate
+          ? "Departure date saved successfully."
+          : "Departure date removed successfully.",
+      );
       return true;
     } catch (error) {
       console.error("Unable to update tour departure:", error);
@@ -338,6 +342,7 @@ function Staff({ user }) {
       await recordActivity(user, "tour_package_deleted", `Deleted package: ${tourPackage.name}`).catch(
         (error) => console.error("Unable to record package activity:", error),
       );
+      notifySuccess("Tour package deleted successfully.");
       return true;
     } catch (error) {
       console.error("Unable to delete tour package:", error);
@@ -362,12 +367,66 @@ function Staff({ user }) {
         status === "Confirmed" ? "booking_approved" : "booking_declined",
         `${status === "Confirmed" ? "Approved" : "Declined"} booking for ${booking.tourName || "tour package"}`,
       ).catch((error) => console.error("Unable to record booking activity:", error));
+      notifySuccess(
+        `Booking ${status === "Confirmed" ? "approved" : "declined"} successfully.`,
+      );
     } catch (error) {
       console.error("Unable to update booking request:", error);
       setErrorMessage(
         error?.code === "permission-denied"
           ? "Unable to update this request. Check your Firestore rules."
           : "Unable to update this booking request. Please try again.",
+      );
+    } finally {
+      setUpdatingBookingId(null);
+    }
+  }
+
+  async function reviewModificationRequest(booking, status) {
+    const packageId = booking.packageId || booking.tourId;
+    const ownedPackage = data.packages.find(
+      (tourPackage) =>
+        tourPackage.id === packageId
+        && (
+          tourPackage.createdBy === user.uid
+          || tourPackage.assignedOperatorId === user.uid
+        ),
+    );
+    if (!ownedPackage || booking.modificationRequest?.status !== "Requested") {
+      setErrorMessage("This booking modification request is no longer available.");
+      return;
+    }
+    if (!["Approved", "Declined"].includes(status)) return;
+
+    setUpdatingBookingId(booking.id);
+    setErrorMessage("");
+    try {
+      await updateDoc(doc(db, "bookings", booking.id), {
+        "modificationRequest.status": status,
+        "modificationRequest.reviewedAt": serverTimestamp(),
+        "modificationRequest.reviewedBy": user.uid,
+        "modificationRequest.reviewedByName":
+          user.displayName || user.email || "Tour operator",
+        updatedAt: serverTimestamp(),
+      });
+      await recordActivity(
+        user,
+        status === "Approved"
+          ? "booking_modification_approved"
+          : "booking_modification_declined",
+        `${status === "Approved" ? "Approved" : "Declined"} a booking modification request for ${booking.tourName || "a tour"}`,
+      ).catch((error) =>
+        console.error("Unable to record modification review activity:", error),
+      );
+      notifySuccess(
+        `Booking modification request ${status.toLowerCase()} successfully.`,
+      );
+    } catch (error) {
+      console.error("Unable to review booking modification request:", error);
+      setErrorMessage(
+        error?.code === "permission-denied"
+          ? "Unable to review this request. Check your Firestore rules."
+          : "Unable to review this booking modification request. Please try again.",
       );
     } finally {
       setUpdatingBookingId(null);
@@ -403,7 +462,7 @@ function Staff({ user }) {
         onLogout={() => setShowLogoutModal(true)}
       />
       <main className="pl-20 md:pl-64">
-        <StaffHeader section={section} />
+        <WorkspaceHeader section={section} workspace="Staff" />
         <div className="mx-auto max-w-7xl space-y-6 px-5 py-7 sm:px-8 lg:px-10">
           {errorMessage && (
             <p role="alert" className="rounded-xl border border-[#f0d1cb] bg-[#fff7f5] px-4 py-3 text-sm text-[#a24a43]">
@@ -415,7 +474,11 @@ function Staff({ user }) {
               Loading staff workspace...
             </div>
           ) : section === "Dashboard" ? (
-            <StaffDashboard packages={data.packages} bookings={data.bookings} />
+            <StaffDashboard
+              packages={data.packages}
+              bookings={data.bookings}
+              reviews={data.reviews}
+            />
           ) : section === "Tour Packages" ? (
             <StaffTourPackages
               categories={data.categories}
@@ -435,12 +498,19 @@ function Staff({ user }) {
             />
           ) : section === "Booking Requests" ? (
             <StaffBookingRequests bookings={data.bookings} onStatusChange={updateBookingStatus} updatingBookingId={updatingBookingId} />
+          ) : section === "Modification Requests" ? (
+            <StaffModificationRequests
+              bookings={data.bookings}
+              onReview={reviewModificationRequest}
+              updatingBookingId={updatingBookingId}
+            />
+          ) : section === "Earnings & Reports" ? (
+            <StaffEarningsReports
+              packages={data.packages}
+              bookings={data.bookings}
+            />
           ) : section === "Pending Tours" ? (
             <StaffPendingTours packages={data.packages} bookings={data.bookings} />
-          ) : section === "Messages" ? (
-            <StaffMessages messages={data.messages} />
-          ) : section === "Settings" && user ? (
-            <ProfileSettings user={user} embedded />
           ) : null}
         </div>
       </main>

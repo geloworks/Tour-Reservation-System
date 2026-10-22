@@ -56,7 +56,9 @@ function AuthAction() {
               doc(db, "users", auth.currentUser.uid),
               {
                 email: auth.currentUser.email || "",
+                emailLower: (auth.currentUser.email || "").toLowerCase(),
                 pendingEmail: deleteField(),
+                pendingEmailLower: deleteField(),
                 updatedAt: serverTimestamp(),
               },
               { merge: true },

@@ -38,20 +38,6 @@ function getSelectedPlace(packageData) {
   };
 }
 
-function getSelectedMeetingPoint(meetingPoint) {
-  if (!meetingPoint) return null;
-  const lat = Number(meetingPoint.latitude ?? meetingPoint.lat);
-  const lng = Number(meetingPoint.longitude ?? meetingPoint.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !meetingPoint.name) return null;
-  return {
-    name: meetingPoint.name,
-    country: meetingPoint.country || "",
-    lat,
-    lng,
-    placeId: meetingPoint.placeId || `${meetingPoint.name}:${lat}:${lng}`,
-  };
-}
-
 function uploadImage(file) {
   return new Promise((resolve, reject) => {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -220,8 +206,7 @@ function PlaceAutocomplete({ label, value, onChange, required = false }) {
 
 function ChipList({ title, items, onChange, placeholder }) {
   const [draft, setDraft] = useState("");
-  function addItem(event) {
-    event.preventDefault();
+  function addItem() {
     const item = draft.trim();
     if (item && !items.includes(item)) onChange([...items, item]);
     setDraft("");
@@ -237,16 +222,28 @@ function ChipList({ title, items, onChange, placeholder }) {
           </span>
         ))}
       </div>
-      <form onSubmit={addItem} className="mt-2 flex gap-2">
+      <div className="mt-2 flex gap-2">
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              addItem();
+            }
+          }}
           placeholder={placeholder}
           maxLength={100}
           className="min-w-0 flex-1 rounded-lg border border-[#e1e7e1] bg-white px-3 py-2 text-sm"
         />
-        <button type="submit" className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47]">Add</button>
-      </form>
+        <button
+          type="button"
+          onClick={addItem}
+          className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47]"
+        >
+          Add
+        </button>
+      </div>
     </div>
   );
 }
@@ -342,8 +339,10 @@ export default function AdminPackageWizard({
       alt: image.alt || "",
     })).filter((image) => image.src),
   );
-  const [meetingPoint, setMeetingPoint] = useState(
-    () => getSelectedMeetingPoint(initialPackage?.meetingPoint),
+  const [meetingPoint, setMeetingPoint] = useState(() =>
+    typeof initialPackage?.meetingPoint === "string"
+      ? initialPackage.meetingPoint
+      : initialPackage?.meetingPoint?.name || "",
   );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -508,7 +507,7 @@ export default function AdminPackageWizard({
     }
     if (step === 4) {
       if (!coverImage) return "Upload a cover image.";
-      if (!meetingPoint?.placeId) return "Select a meeting point from the OpenTripMap suggestions.";
+      if (!meetingPoint.trim()) return "Enter a meeting point.";
     }
     return "";
   }
@@ -599,11 +598,11 @@ export default function AdminPackageWizard({
           label: item.name,
         })),
         meetingPoint: {
-          name: meetingPoint.name,
-          country: meetingPoint.country,
-          placeId: meetingPoint.placeId,
-          latitude: meetingPoint.lat,
-          longitude: meetingPoint.lng,
+          ...(typeof initialPackage?.meetingPoint === "object"
+            && initialPackage.meetingPoint?.name === meetingPoint.trim()
+            ? initialPackage.meetingPoint
+            : {}),
+          name: meetingPoint.trim(),
         },
       });
       if (saved) onClose();
@@ -840,8 +839,20 @@ export default function AdminPackageWizard({
                   {gallery.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2">{gallery.map((image, index) => <div key={`${image.name}-${index}`} className="relative overflow-hidden rounded-lg"><img src={image.src} alt={`Gallery image ${index + 1}`} className="h-24 w-full object-cover" /><button type="button" onClick={() => setGallery((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="absolute right-1 top-1 rounded-full bg-white px-2 py-1 text-xs text-[#a24a43]">Remove</button></div>)}</div>}
                 </div>
               </div>
-              <PlaceAutocomplete label="Meeting point" value={meetingPoint} onChange={setMeetingPoint} required />
-              {meetingPoint && <p className="text-xs text-[#315b47]">Coordinates: {meetingPoint.lat.toFixed(5)}, {meetingPoint.lng.toFixed(5)}</p>}
+              <label className={labelClass}>
+                Meeting point*
+                <input
+                  value={meetingPoint}
+                  onChange={(event) => setMeetingPoint(event.target.value)}
+                  maxLength={200}
+                  placeholder="Enter an address or recognizable meeting location"
+                  required
+                  className={inputClass}
+                />
+                <span className="mt-1 block text-[11px] font-normal text-[#718078]">
+                  Enter the address or location where guests should meet the tour.
+                </span>
+              </label>
             </div>
           )}
           {error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-4 py-3 text-sm text-[#a24a43]">{error}</p>}

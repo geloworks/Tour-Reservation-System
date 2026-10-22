@@ -1,7 +1,19 @@
 import { useEffect, useState } from "react";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  serverTimestamp,
+} from "firebase/firestore";
 import logo from "../../assets/logo-128.jpg";
-import { db } from "../../services/firebase/firebase.js";
+import { auth, db } from "../../services/firebase/firebase.js";
+
+function splitFullName(name = "") {
+  const [firstName = "", ...lastNameParts] = name.trim().split(/\s+/);
+  return { firstName, lastName: lastNameParts.join(" ") };
+}
 
 function Footer() {
   const [isContactOpen, setIsContactOpen] = useState(false);
@@ -9,6 +21,57 @@ function Footer() {
   const [isSending, setIsSending] = useState(false);
   const [contactError, setContactError] = useState("");
   const [contactSent, setContactSent] = useState(false);
+  const [contactIdentity, setContactIdentity] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+  });
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadContactIdentity(user) {
+      if (!user) {
+        setContactIdentity({ firstName: "", lastName: "", email: "" });
+        return;
+      }
+
+      const authName = splitFullName(user.displayName || "");
+      setContactIdentity({
+        ...authName,
+        email: user.email || "",
+      });
+
+      try {
+        const profile = await getDoc(doc(db, "users", user.uid));
+        if (!isActive || auth.currentUser?.uid !== user.uid) return;
+
+        const profileData = profile.data();
+        const fallbackName = splitFullName(profileData?.name || user.displayName || "");
+        setContactIdentity({
+          firstName: profileData?.firstName || fallbackName.firstName,
+          lastName: profileData?.lastName || fallbackName.lastName,
+          email: user.email || profileData?.email || "",
+        });
+      } catch (error) {
+        console.error("Unable to load contact form profile details:", error);
+      }
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      void loadContactIdentity(user);
+    });
+    function handleProfileUpdate() {
+      void loadContactIdentity(auth.currentUser);
+    }
+    window.addEventListener("auth-profile-updated", handleProfileUpdate);
+
+    return () => {
+      isActive = false;
+      unsubscribe();
+      window.removeEventListener("auth-profile-updated", handleProfileUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     function handleOpenContact() {
@@ -26,10 +89,14 @@ function Footer() {
     setIsSending(true);
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    const firstName = String(form.get("firstName") || "").trim();
+    const lastName = String(form.get("lastName") || "").trim();
 
     try {
       await addDoc(collection(db, "contactMessages"), {
-        name: String(form.get("name") || "").trim(),
+        name: [firstName, lastName].filter(Boolean).join(" "),
+        firstName,
+        lastName,
         email: String(form.get("email") || "").trim(),
         message: String(form.get("message") || "").trim(),
         createdAt: serverTimestamp(),
@@ -122,33 +189,69 @@ function Footer() {
                 <p role="status" className="text-sm leading-6 text-[#315b47]">
                   Thanks for reaching out. Your message has been sent.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setIsContactOpen(false)}
-                  className="mt-5 rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white hover:bg-[#244936]"
-                >
-                  Done
-                </button>
+                <div className="mt-5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setIsContactOpen(false)}
+                    className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white hover:bg-[#244936]"
+                  >
+                    Done
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleContactSubmit} className="mt-6 space-y-4">
-                <label className="block text-sm font-semibold text-[#394d3d]">
-                  Name
-                  <input
-                    name="name"
-                    autoComplete="name"
-                    placeholder="Your name"
-                    maxLength={100}
-                    required
-                    className="mt-1 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal outline-none focus:border-[#315b47]"
-                  />
-                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-[#394d3d]">
+                    First name
+                    <input
+                      name="firstName"
+                      autoComplete="given-name"
+                      value={contactIdentity.firstName}
+                      onChange={(event) =>
+                        setContactIdentity((current) => ({
+                          ...current,
+                          firstName: event.target.value,
+                        }))
+                      }
+                      placeholder="First name"
+                      maxLength={50}
+                      required
+                      className="mt-1 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal outline-none focus:border-[#315b47]"
+                    />
+                  </label>
+                  <label className="block text-sm font-semibold text-[#394d3d]">
+                    Last name
+                    <input
+                      name="lastName"
+                      autoComplete="family-name"
+                      value={contactIdentity.lastName}
+                      onChange={(event) =>
+                        setContactIdentity((current) => ({
+                          ...current,
+                          lastName: event.target.value,
+                        }))
+                      }
+                      placeholder="Last name"
+                      maxLength={50}
+                      required
+                      className="mt-1 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal outline-none focus:border-[#315b47]"
+                    />
+                  </label>
+                </div>
                 <label className="block text-sm font-semibold text-[#394d3d]">
                   Email
                   <input
                     name="email"
                     type="email"
                     autoComplete="email"
+                    value={contactIdentity.email}
+                    onChange={(event) =>
+                      setContactIdentity((current) => ({
+                        ...current,
+                        email: event.target.value,
+                      }))
+                    }
                     placeholder="you@example.com"
                     maxLength={254}
                     required

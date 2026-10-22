@@ -9,10 +9,17 @@ import {
   sendPasswordResetEmail,
   updateProfile,
 } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import {
+  deleteField,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore";
 import { auth, db } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { getAuthActionSettings } from "../../services/firebase/authActions.js";
+import { notifySuccess } from "../../utils/notifications.js";
 import CloseIcon from "@mui/icons-material/Close";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
@@ -49,14 +56,20 @@ function GoogleLogo() {
   );
 }
 
-async function syncUserProfile(user, role) {
+async function syncUserProfile(user, role, nameFields = {}) {
   const profile = {
     name: user.displayName || "",
     email: user.email || "",
+    emailLower: (user.email || "").toLowerCase(),
     provider: user.providerData[0]?.providerId || "password",
     lastLoginAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (nameFields.firstName) {
+    profile.firstName = nameFields.firstName;
+    profile.lastName = nameFields.lastName || "";
+    profile.middleName = deleteField();
+  }
   if (role) {
     profile.role = role;
     profile.status = "Active";
@@ -117,7 +130,8 @@ function getAuthErrorMessage(error) {
 
 function AuthModal({ initialMode = "signup", onClose }) {
   const [mode, setMode] = useState(initialMode);
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -135,6 +149,18 @@ function AuthModal({ initialMode = "signup", onClose }) {
 
     if (mode === "reset") {
       await handlePasswordReset();
+      return;
+    }
+
+    const nameFields = {
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+    };
+    const fullName = [nameFields.firstName, nameFields.lastName]
+      .filter(Boolean)
+      .join(" ");
+    if (mode === "signup" && (!nameFields.firstName || !nameFields.lastName)) {
+      setErrorMessage("Please enter your first and last name.");
       return;
     }
 
@@ -158,11 +184,12 @@ function AuthModal({ initialMode = "signup", onClose }) {
           email,
           password,
         );
-        await updateProfile(credential.user, { displayName: name.trim() });
+        await updateProfile(credential.user, { displayName: fullName });
         await sendEmailVerification(credential.user, getAuthActionSettings());
         await syncUserProfile(
-          { ...credential.user, displayName: name.trim() },
+          { ...credential.user, displayName: fullName },
           "Customer",
+          nameFields,
         );
         void recordActivity(
           credential.user,
@@ -173,6 +200,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
         );
         await signOut(auth);
         setConfirmationSent(true);
+        notifySuccess("Account created. Verification email sent.");
         return;
       } else {
         const credential = await signInWithEmailAndPassword(
@@ -392,18 +420,32 @@ function AuthModal({ initialMode = "signup", onClose }) {
         ) : (
         <form className="space-y-4" onSubmit={handleSubmit}>
           {isSignup && (
-            <label className="block text-sm font-medium text-[#41463f]">
-              Full name
-              <input
-                autoComplete="name"
-                className="mt-2 w-full rounded-xl border border-[#dedbd2] bg-white px-4 py-3 text-sm outline-none transition placeholder:text-[#a3a59e] focus:border-[#66816c] focus:ring-2 focus:ring-[#66816c]/15"
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Your name"
-                required
-                type="text"
-                value={name}
-              />
-            </label>
+            <>
+              <label className="block text-sm font-medium text-[#41463f]">
+                First Name
+                <input
+                  autoComplete="given-name"
+                  className="mt-2 w-full rounded-xl border border-[#dedbd2] bg-white px-4 py-3 text-sm outline-none transition placeholder:text-[#a3a59e] focus:border-[#66816c] focus:ring-2 focus:ring-[#66816c]/15"
+                  onChange={(event) => setFirstName(event.target.value)}
+                  placeholder="First name"
+                  required
+                  type="text"
+                  value={firstName}
+                />
+              </label>
+              <label className="block text-sm font-medium text-[#41463f]">
+                Last Name
+                <input
+                  autoComplete="family-name"
+                  className="mt-2 w-full rounded-xl border border-[#dedbd2] bg-white px-4 py-3 text-sm outline-none transition placeholder:text-[#a3a59e] focus:border-[#66816c] focus:ring-2 focus:ring-[#66816c]/15"
+                  onChange={(event) => setLastName(event.target.value)}
+                  placeholder="Last name"
+                  required
+                  type="text"
+                  value={lastName}
+                />
+              </label>
+            </>
           )}
           <label className="block text-sm font-medium text-[#41463f]">
             Email address
@@ -419,7 +461,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
           </label>
           {mode !== "reset" && <label className="block text-sm font-medium text-[#41463f]">
             Password
-            <span className="relative mt-2 block">
+            <span className="group relative mt-2 block">
               <input
                 autoComplete={isSignup ? "new-password" : "current-password"}
                 className="w-full rounded-xl border border-[#dedbd2] bg-white px-4 py-3 pr-12 text-sm outline-none transition placeholder:text-[#a3a59e] focus:border-[#66816c] focus:ring-2 focus:ring-[#66816c]/15"
@@ -435,7 +477,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
                 type="button"
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword((visible) => !visible)}
-                className="absolute inset-y-0 right-3 flex items-center text-[#718078] hover:text-[#315b47]"
+                className="absolute inset-y-0 right-3 hidden items-center text-[#718078] hover:text-[#315b47] group-focus-within:flex"
               >
                 {showPassword ? (
                   <VisibilityOffIcon fontSize="small" />
@@ -448,7 +490,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
           {isSignup && (
             <label className="block text-sm font-medium text-[#41463f]">
               Confirm password
-              <span className="relative mt-2 block">
+              <span className="group relative mt-2 block">
                 <input
                   autoComplete="new-password"
                   className="w-full rounded-xl border border-[#dedbd2] bg-white px-4 py-3 pr-12 text-sm outline-none transition placeholder:text-[#a3a59e] focus:border-[#66816c] focus:ring-2 focus:ring-[#66816c]/15"
@@ -468,7 +510,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
                   onClick={() =>
                     setShowConfirmPassword((visible) => !visible)
                   }
-                  className="absolute inset-y-0 right-3 flex items-center text-[#718078] hover:text-[#315b47]"
+                  className="absolute inset-y-0 right-3 hidden items-center text-[#718078] hover:text-[#315b47] group-focus-within:flex"
                 >
                   {showConfirmPassword ? (
                     <VisibilityOffIcon fontSize="small" />

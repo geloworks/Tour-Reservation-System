@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AdminPackageWizard from "../admin/AdminPackageWizard.jsx";
-import { Messages } from "../admin/AdminContent.jsx";
+import { Sales } from "../admin/AdminContent.jsx";
 import { getNearbyPlaces } from "../../services/places/opentripmap.js";
 import { peso } from "../../utils/formatters.js";
+import ConfirmActionModal from "../common/ConfirmActionModal.jsx";
 
 function EmptyState({ children }) {
   return (
@@ -12,7 +13,12 @@ function EmptyState({ children }) {
   );
 }
 
-export function StaffDashboard({ packages, bookings }) {
+function activityDate(value) {
+  const date = value?.toDate?.() || (value ? new Date(value) : null);
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+export function StaffDashboard({ packages, bookings, reviews }) {
   const pendingBookings = bookings.filter(
     (booking) => String(booking.status || "Pending").toLowerCase() === "pending",
   ).length;
@@ -25,6 +31,63 @@ export function StaffDashboard({ packages, bookings }) {
     ["Booking requests", pendingBookings],
     ["Approved tours", new Set(approvedBookings.map((booking) => booking.packageId || booking.tourId)).size],
   ];
+  const packageNames = new Map(
+    packages.map((tourPackage) => [tourPackage.id, tourPackage.name || "Tour package"]),
+  );
+  const recentActivities = [
+    ...bookings.flatMap((booking) => {
+      const packageId = booking.packageId || booking.tourId;
+      const packageName = packageNames.get(packageId);
+      if (!packageName) return [];
+      const activities = [];
+      const createdAt = activityDate(booking.createdAt);
+      if (createdAt) {
+        activities.push({
+          id: `${booking.id}-booking`,
+          date: createdAt,
+          customer: booking.customerName || booking.customerEmail || "A customer",
+          packageName,
+          description: "placed a booking",
+        });
+      }
+      const cancellationDate = activityDate(booking.cancellationRequestedAt);
+      if (cancellationDate) {
+        activities.push({
+          id: `${booking.id}-cancellation`,
+          date: cancellationDate,
+          customer: booking.customerName || booking.customerEmail || "A customer",
+          packageName,
+          description: "requested a cancellation",
+        });
+      }
+      const modificationRequest = booking.modificationRequest;
+      const modificationDate = activityDate(modificationRequest?.requestedAt);
+      if (modificationDate) {
+        activities.push({
+          id: `${booking.id}-modification`,
+          date: modificationDate,
+          customer: booking.customerName || booking.customerEmail || "A customer",
+          packageName,
+          description: "requested a booking modification",
+        });
+      }
+      return activities;
+    }),
+    ...reviews.flatMap((review) => {
+      const packageName = packageNames.get(review.tourId);
+      const date = activityDate(review.createdAt);
+      if (!packageName || !date || review.status === "Hidden") return [];
+      return [{
+        id: `${review.id}-review`,
+        date,
+        customer: review.customerName || review.userName || "A customer",
+        packageName,
+        description: `left a ${Number(review.rating) || 0}-star review`,
+      }];
+    }),
+  ]
+    .sort((first, second) => second.date - first.date)
+    .slice(0, 10);
 
   return (
     <div className="space-y-6">
@@ -36,6 +99,154 @@ export function StaffDashboard({ packages, bookings }) {
           </article>
         ))}
       </div>
+      <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
+        <div className="border-b border-[#edf0eb] p-5 sm:p-6">
+          <h2 className="text-base font-semibold">Recent customer activity</h2>
+          <p className="mt-1 text-sm text-[#7a8780]">
+            Latest activity on tour packages you manage.
+          </p>
+        </div>
+        {recentActivities.length ? (
+          <ul className="divide-y divide-[#edf0eb]">
+            {recentActivities.map((activity) => (
+              <li
+                key={activity.id}
+                className="flex flex-col justify-between gap-1 px-5 py-4 sm:flex-row sm:items-center"
+              >
+                <p className="text-sm text-[#424a40]">
+                  <span className="font-semibold">{activity.customer}</span>{" "}
+                  {activity.description} for{" "}
+                  <span className="font-semibold">{activity.packageName}</span>
+                </p>
+                <time
+                  className="shrink-0 text-xs text-[#879289]"
+                  dateTime={activity.date.toISOString()}
+                >
+                  {activity.date.toLocaleString("en-PH", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </time>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState>
+            Customer bookings, requests, and reviews for your packages will appear here.
+          </EmptyState>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function getOperatorRevenueBookings(packages, bookings) {
+  const packageIds = new Set(packages.map((tourPackage) => tourPackage.id));
+  return bookings.filter((booking) => {
+    const packageId = booking.packageId || booking.tourId;
+    return packageIds.has(packageId)
+      && String(booking.status || "").toLowerCase() === "confirmed"
+      && booking.paymentStatus === "Paid";
+  });
+}
+
+export function StaffEarningsReports({ packages, bookings }) {
+  const confirmedPaidBookings = useMemo(
+    () => getOperatorRevenueBookings(packages, bookings),
+    [packages, bookings],
+  );
+  const packageReports = useMemo(() => {
+    const packagesById = new Map(
+      packages.map((tourPackage) => [tourPackage.id, tourPackage]),
+    );
+    const reports = new Map();
+    confirmedPaidBookings.forEach((booking) => {
+      const packageId = booking.packageId || booking.tourId;
+      const report = reports.get(packageId) || {
+        id: packageId,
+        name: packagesById.get(packageId)?.name || booking.tourName || "Tour package",
+        bookings: 0,
+        travelers: 0,
+        revenue: 0,
+      };
+      report.bookings += 1;
+      report.travelers += Number(booking.guests) || 1;
+      report.revenue += Number(booking.amount) || 0;
+      reports.set(packageId, report);
+    });
+    return [...reports.values()].sort((first, second) => second.revenue - first.revenue);
+  }, [confirmedPaidBookings, packages]);
+  const totalRevenue = confirmedPaidBookings.reduce(
+    (total, booking) => total + (Number(booking.amount) || 0),
+    0,
+  );
+  const totalTravelers = confirmedPaidBookings.reduce(
+    (total, booking) => total + (Number(booking.guests) || 1),
+    0,
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[
+          ["Confirmed booking revenue", peso.format(totalRevenue)],
+          ["Paid bookings", confirmedPaidBookings.length],
+          ["Travelers", totalTravelers],
+        ].map(([label, value]) => (
+          <article
+            key={label}
+            className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm"
+          >
+            <p className="text-xs text-[#7b8980]">{label}</p>
+            <p className="mt-4 text-2xl font-bold">{value}</p>
+          </article>
+        ))}
+      </div>
+
+      <Sales
+        bookings={confirmedPaidBookings}
+        title="Earnings report"
+        description="Revenue from your confirmed, paid bookings. Amounts are before platform commissions or payout adjustments."
+      />
+
+      <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
+        <div className="border-b border-[#edf0eb] p-5 sm:p-6">
+          <h2 className="text-base font-semibold">Revenue by tour package</h2>
+          <p className="mt-1 text-sm text-[#7a8780]">
+            All-time totals for confirmed, paid bookings.
+          </p>
+        </div>
+        {packageReports.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-160 text-left text-sm">
+              <thead>
+                <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+                  <th className="px-5 py-3">Tour package</th>
+                  <th className="px-5 py-3">Bookings</th>
+                  <th className="px-5 py-3">Travelers</th>
+                  <th className="px-5 py-3">Revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                {packageReports.map((report) => (
+                  <tr key={report.id} className="border-b border-[#edf0eb] last:border-0">
+                    <td className="px-5 py-4 font-semibold">{report.name}</td>
+                    <td className="px-5 py-4">{report.bookings}</td>
+                    <td className="px-5 py-4">{report.travelers}</td>
+                    <td className="px-5 py-4 font-semibold">
+                      {peso.format(report.revenue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState>
+            Confirmed, paid bookings will appear here when available.
+          </EmptyState>
+        )}
+      </section>
     </div>
   );
 }
@@ -158,11 +369,6 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
                       </span>
                       {unavailable && (
                         <p className="mt-1 text-[11px] text-[#a24a43]">{tourPackage.status}</p>
-                      )}
-                      {locked && (
-                        <p className="mt-1 max-w-44 text-[11px] text-[#718078]">
-                          Date locked because this package has bookings.
-                        </p>
                       )}
                     </td>
                     <td className="px-5 py-4">{bookingCount}</td>
@@ -736,6 +942,7 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
 }
 
 export function StaffBookingRequests({ bookings, onStatusChange, updatingBookingId }) {
+  const [pendingDecline, setPendingDecline] = useState(null);
   const requests = bookings.filter(
     (booking) => String(booking.status || "Pending").toLowerCase() === "pending",
   );
@@ -762,7 +969,7 @@ export function StaffBookingRequests({ bookings, onStatusChange, updatingBooking
                   <td className="px-5 py-4 font-semibold">{peso.format(Number(booking.amount || 0))}</td>
                   <td className="px-5 py-4"><div className="flex gap-2">
                     <button type="button" onClick={() => onStatusChange(booking, "Confirmed")} disabled={updatingBookingId === booking.id} className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:opacity-50">Approve</button>
-                    <button type="button" onClick={() => onStatusChange(booking, "Declined")} disabled={updatingBookingId === booking.id} className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50">Decline</button>
+                    <button type="button" onClick={() => setPendingDecline(booking)} disabled={updatingBookingId === booking.id} className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50">Decline</button>
                   </div></td>
                 </tr>
               ))}
@@ -771,6 +978,124 @@ export function StaffBookingRequests({ bookings, onStatusChange, updatingBooking
         </div>
       ) : (
         <p className="px-6 py-12 text-center text-sm text-[#7a7b75]">There are no booking requests waiting for a decision.</p>
+      )}
+      {pendingDecline && (
+        <ConfirmActionModal
+          eyebrow="Decline booking"
+          title="Decline this booking request?"
+          message={`This will decline ${pendingDecline.customerName || "the customer's"} request for ${pendingDecline.tourName || "this tour"}. No payment refund will be issued by this action.`}
+          actionLabel="Decline booking"
+          isDestructive
+          isSubmitting={updatingBookingId === pendingDecline.id}
+          onCancel={() => setPendingDecline(null)}
+          onConfirm={async () => {
+            await onStatusChange(pendingDecline, "Declined");
+            setPendingDecline(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+export function StaffModificationRequests({
+  bookings,
+  onReview,
+  updatingBookingId,
+}) {
+  const requests = bookings
+    .filter((booking) => booking.modificationRequest?.status)
+    .slice()
+    .sort((first, second) => {
+      const firstDate =
+        first.modificationRequest.requestedAt?.toDate?.()?.getTime() || 0;
+      const secondDate =
+        second.modificationRequest.requestedAt?.toDate?.()?.getTime() || 0;
+      return secondDate - firstDate;
+    });
+
+  return (
+    <section className="space-y-4">
+      <div>
+        <h2 className="text-base font-semibold">
+          Booking modification requests ({requests.filter((booking) => booking.modificationRequest.status === "Requested").length})
+        </h2>
+        <p className="mt-1 text-sm text-[#7a8780]">
+          Review customer requests. Approving a request does not change the
+          booking or payment automatically.
+        </p>
+      </div>
+      {requests.length ? (
+        <div className="space-y-3">
+          {requests.map((booking) => {
+            const request = booking.modificationRequest;
+            const isPending = request.status === "Requested";
+            const isUpdating = updatingBookingId === booking.id;
+            return (
+              <article
+                key={booking.id}
+                className="rounded-xl border border-[#e3e9e3] bg-white p-5"
+              >
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                  <div>
+                    <p className="font-semibold">
+                      {booking.tourName || "Tour package"} ·{" "}
+                      {booking.customerName || "Customer"}
+                    </p>
+                    <p className="mt-1 text-xs text-[#718078]">
+                      {booking.customerEmail || "No email"} ·{" "}
+                      {booking.tourDate || "No travel date"} ·{" "}
+                      {booking.guests || 1}{" "}
+                      {(booking.guests || 1) === 1 ? "guest" : "guests"}
+                    </p>
+                  </div>
+                  <span
+                    className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+                      isPending
+                        ? "bg-[#f5efe1] text-[#8a6838]"
+                        : request.status === "Approved"
+                          ? "bg-[#e4f1e5] text-[#315b47]"
+                          : "bg-[#fff0ec] text-[#a24a43]"
+                    }`}
+                  >
+                    {request.status}
+                  </span>
+                </div>
+                <p className="mt-4 whitespace-pre-wrap rounded-lg bg-[#f7f8f3] px-4 py-3 text-sm leading-6 text-[#59635b]">
+                  {request.message}
+                </p>
+                {request.reviewedAt?.toDate && (
+                  <p className="mt-3 text-xs text-[#879289]">
+                    Reviewed by {request.reviewedByName || "operator"} ·{" "}
+                    {request.reviewedAt.toDate().toLocaleString()}
+                  </p>
+                )}
+                {isPending && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => onReview(booking, "Approved")}
+                      className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:opacity-50"
+                    >
+                      {isUpdating ? "Saving..." : "Approve request"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => onReview(booking, "Declined")}
+                      className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
+                    >
+                      {isUpdating ? "Saving..." : "Decline request"}
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <EmptyState>There are no booking modification requests.</EmptyState>
       )}
     </section>
   );
@@ -814,8 +1139,4 @@ export function StaffPendingTours({ packages, bookings }) {
       )}
     </section>
   );
-}
-
-export function StaffMessages({ messages }) {
-  return <Messages messages={messages} />;
 }

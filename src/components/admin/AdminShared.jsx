@@ -88,14 +88,31 @@ export function Modal({
   );
 }
 
+function splitUserName(value = "") {
+  const [firstName = "", ...lastNameParts] = value.trim().split(/\s+/);
+  return { firstName, lastName: lastNameParts.join(" ") };
+}
+
 export function UserForm({ editingUser, saveUser, onCancel }) {
+  const fallbackName = splitUserName(editingUser?.name || editingUser?.displayName || "");
   return (
     <form onSubmit={saveUser} className="mt-6 grid gap-4 md:grid-cols-2">
       <label className="text-xs font-semibold text-[#59675e]">
-        Name
+        First name
         <input
-          name="name"
-          defaultValue={editingUser?.name || editingUser?.displayName || ""}
+          name="firstName"
+          autoComplete="given-name"
+          defaultValue={editingUser?.firstName || fallbackName.firstName}
+          required
+          className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm"
+        />
+      </label>
+      <label className="text-xs font-semibold text-[#59675e]">
+        Last name
+        <input
+          name="lastName"
+          autoComplete="family-name"
+          defaultValue={editingUser?.lastName || fallbackName.lastName}
           required
           className="mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm"
         />

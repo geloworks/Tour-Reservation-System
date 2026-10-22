@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DeleteConfirmModal, Empty, Modal, Panel, UserForm } from "./AdminShared.jsx";
 import { isOperatorRole } from "../../utils/adminUtils.js";
+import { auth } from "../../services/firebase/firebase.js";
 
 
 
@@ -16,7 +17,17 @@ export function Users({
 }) {
   const [search, setSearch] = useState("");
   const [pendingArchive, setPendingArchive] = useState(null);
-  const travelerUsers = users.filter((user) => !isOperatorRole(user.role));
+  const currentAdmin = auth.currentUser;
+  const travelerUsers = users.filter((user) => {
+    const role = String(user.role || "").trim().toLowerCase();
+    const isAdminProfile =
+      role === "admin" ||
+      role === "administrator" ||
+      user.id === currentAdmin?.uid ||
+      String(user.email || "").toLowerCase() ===
+        currentAdmin?.email?.toLowerCase();
+    return !isAdminProfile && !isOperatorRole(user.role);
+  });
   const activeUsers = travelerUsers.filter((user) => user.status !== "Archived");
   const archivedUsers = travelerUsers.filter((user) => user.status === "Archived");
   const filteredUsers = activeUsers.filter((user) =>

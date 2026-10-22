@@ -10,6 +10,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "../firebase/firebase.js";
+import { notifySuccess } from "../../utils/notifications.js";
 
 function splitIntoChunks(items, size) {
   const chunks = [];
@@ -26,6 +27,53 @@ async function loadDocumentsByIds(collectionName, field, ids) {
     ),
   );
   return groups.flatMap((snapshot) => snapshot.docs);
+}
+
+async function notifyCustomersOfDepartureStatus(tourPackage, status) {
+  const bookingSnapshots = await Promise.all(
+    ["packageId", "tourId"].map((field) =>
+      getDocs(
+        query(
+          collection(db, "bookings"),
+          where(field, "==", tourPackage.id),
+        ),
+      ),
+    ),
+  );
+  const activeBookings = new Map();
+  bookingSnapshots.flatMap((snapshot) => snapshot.docs).forEach((booking) => {
+    const data = booking.data();
+    const bookingStatus = String(data.status || "").toLowerCase();
+    if (
+      ["cancelled", "declined", "completed"].includes(bookingStatus)
+      || data.cancellationStatus === "Approved"
+    ) {
+      return;
+    }
+    activeBookings.set(booking.id, booking);
+  });
+
+  const isCancelled = status === "Cancelled";
+  const notification = {
+    status,
+    title: isCancelled ? "Tour departure cancelled" : "Tour departure reinstated",
+    message: isCancelled
+      ? `The departure for ${tourPackage.name || "your tour"}${tourPackage.date ? ` on ${tourPackage.date}` : ""} has been cancelled. Please contact the tour operator for assistance with your booking.`
+      : `The departure for ${tourPackage.name || "your tour"}${tourPackage.date ? ` on ${tourPackage.date}` : ""} is available again.`,
+    updatedAt: serverTimestamp(),
+  };
+
+  const bookings = [...activeBookings.values()];
+  for (let index = 0; index < bookings.length; index += 500) {
+    const batch = writeBatch(db);
+    bookings.slice(index, index + 500).forEach((booking) => {
+      batch.update(doc(db, "bookings", booking.id), {
+        departureNotification: notification,
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  }
 }
 
 function categoryName(category) {
@@ -62,6 +110,7 @@ export function createAdminTourActions({
         "tour_package_created",
         `Created and published package: ${packageDetails.name} for ${packageDetails.assignedOperatorName}`,
       );
+      notifySuccess("Tour package created successfully.");
       return true;
     } catch (error) {
       console.error("Unable to create admin tour package:", error);
@@ -94,6 +143,7 @@ export function createAdminTourActions({
         "tour_category_created",
         `Added tour category: ${name.trim()}`,
       );
+      notifySuccess("Category added successfully.");
       return true;
     } catch (error) {
       console.error("Unable to add tour category:", error);
@@ -164,6 +214,7 @@ export function createAdminTourActions({
         "tour_category_updated",
         `Renamed tour category: ${oldName} to ${name.trim()}`,
       );
+      notifySuccess("Category updated successfully.");
       return true;
     } catch (error) {
       console.error("Unable to rename tour category:", error);
@@ -180,6 +231,9 @@ export function createAdminTourActions({
       logAdminActivity(
         active ? "tour_category_activated" : "tour_category_deactivated",
         `${active ? "Activated" : "Deactivated"} tour category: ${category.name || category.label || category.id}`,
+      );
+      notifySuccess(
+        `Category ${active ? "activated" : "deactivated"} successfully.`,
       );
       return true;
     } catch (error) {
@@ -229,6 +283,7 @@ export function createAdminTourActions({
         "tour_package_deleted",
         `Permanently deleted tour package: ${tourPackage.name || tourPackage.id} and its reviews and reports`,
       );
+      notifySuccess("Tour package deleted successfully.");
       return true;
     } catch (error) {
       console.error("Unable to permanently delete tour package:", error);
@@ -252,6 +307,9 @@ export function createAdminTourActions({
         status === "Active" ? "tour_package_approved" : "tour_package_rejected",
         `${status === "Active" ? "Approved" : "Rejected"} tour package: ${tourPackage.name || "Unnamed package"}`,
       );
+      notifySuccess(
+        `Tour package ${status === "Active" ? "approved" : "rejected"} successfully.`,
+      );
     } catch (error) {
       console.error("Unable to review tour package:", error);
       setErrorMessage(
@@ -264,6 +322,7 @@ export function createAdminTourActions({
 
   async function setTourPackageScheduleStatus(tourPackage, status) {
     setErrorMessage("");
+    let departureUpdated = false;
     try {
       await updateDoc(doc(db, "tourPackages", tourPackage.id), {
         status,
@@ -272,13 +331,27 @@ export function createAdminTourActions({
         scheduleUpdatedBy: auth.currentUser?.uid || "",
         updatedAt: serverTimestamp(),
       });
+      departureUpdated = true;
+      await notifyCustomersOfDepartureStatus(tourPackage, status);
       logAdminActivity(
         status === "Cancelled" ? "departure_cancelled" : "departure_restored",
         `${status === "Cancelled" ? "Cancelled" : "Restored"} departure: ${tourPackage.name || "Unnamed package"}`,
       );
+      notifySuccess(
+        `Departure ${status === "Cancelled" ? "cancelled" : "restored"} successfully.`,
+      );
     } catch (error) {
-      console.error("Unable to update departure status:", error);
-      setErrorMessage("Unable to update the departure. Please try again.");
+      console.error(
+        departureUpdated
+          ? "Unable to notify customers about the departure status:"
+          : "Unable to update departure status:",
+        error,
+      );
+      setErrorMessage(
+        departureUpdated
+          ? "The departure status was updated, but customer notifications could not be sent. Please check Firestore permissions and try again."
+          : "Unable to update the departure. Please try again.",
+      );
     }
   }
 
@@ -294,6 +367,9 @@ export function createAdminTourActions({
       logAdminActivity(
         status === "Hidden" ? "review_hidden" : "review_restored",
         `${status === "Hidden" ? "Hid" : "Restored"} review ${review.id}`,
+      );
+      notifySuccess(
+        `Review ${status === "Hidden" ? "hidden" : "restored"} successfully.`,
       );
     } catch (error) {
       console.error("Unable to moderate review:", error);
@@ -312,6 +388,7 @@ export function createAdminTourActions({
         "review_report_resolved",
         `Resolved a review report for review ${report.reviewId}`,
       );
+      notifySuccess("Review report resolved successfully.");
     } catch (error) {
       console.error("Unable to resolve review report:", error);
       setErrorMessage("Unable to resolve this report. Please try again.");
@@ -337,6 +414,7 @@ export function createAdminTourActions({
       });
       await batch.commit();
       logAdminActivity("review_removed", `Removed review ${review.id}`);
+      notifySuccess("Review removed successfully.");
       return true;
     } catch (error) {
       console.error("Unable to remove review:", error);

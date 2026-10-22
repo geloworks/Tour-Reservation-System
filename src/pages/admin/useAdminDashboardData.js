@@ -12,6 +12,7 @@ const ADMIN_COLLECTIONS = [
   "activities",
   "reviews",
   "reviewReports",
+  "contactMessages",
 ];
 
 function useAdminDashboardData(section) {
@@ -23,6 +24,7 @@ function useAdminDashboardData(section) {
     activities: [],
     reviews: [],
     reviewReports: [],
+    contactMessages: [],
   });
   const [errorMessage, setErrorMessage] = useState("");
   const [loading, setLoading] = useState(true);

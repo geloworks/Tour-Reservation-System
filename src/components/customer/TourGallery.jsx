@@ -4,19 +4,17 @@ import Icon from "../common/Icon.jsx";
 function TourGallery({ tour }) {
   const images = [
     tour.image
-      ? { src: tour.image, alt: tour.imageAlt || tour.name, label: tour.name }
+      ? { src: tour.image, alt: tour.imageAlt || tour.name }
       : null,
     ...(tour.gallery || []).map((image) => ({
       src: image.src || image,
       alt: image.alt || tour.name,
-      label: image.label || tour.name,
     })),
     ...(tour.itineraries || [])
       .filter((stop) => stop.image)
       .map((stop) => ({
         src: stop.image,
         alt: stop.landmark,
-        label: stop.landmark,
       })),
   ].filter(Boolean);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -54,8 +52,7 @@ function TourGallery({ tour }) {
           className="h-64 w-full object-cover transition duration-500 sm:h-96"
         />
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-5 pb-5 pt-16">
-          <p className="text-sm font-medium text-white">{activeImage.label}</p>
-          <p className="mt-1 text-xs text-white/75">
+          <p className="text-xs text-white/75">
             {activeIndex + 1} of {images.length}
           </p>
         </div>
@@ -87,7 +84,7 @@ function TourGallery({ tour }) {
               type="button"
               key={`${image.src}-${index}`}
               onClick={() => setActiveIndex(index)}
-              aria-label={`Show ${image.label}`}
+              aria-label={`Show image ${index + 1}`}
               aria-pressed={activeIndex === index}
               className={`shrink-0 overflow-hidden rounded-lg border-2 transition ${
                 activeIndex === index

@@ -19,6 +19,7 @@ import {
   recordSuccessfulPayment,
 } from "../../services/stripePayments.js";
 import { peso } from "../../utils/formatters.js";
+import { notifySuccess } from "../../utils/notifications.js";
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "");
 
@@ -38,13 +39,27 @@ function formatDate(value) {
       });
 }
 
-function BookingCard({ booking, onRequestCancellation, isRequestingCancellation }) {
+function BookingCard({
+  booking,
+  onRequestCancellation,
+  isRequestingCancellation,
+  onRequestModification,
+  isRequestingModification,
+}) {
   const status = booking.status || "Pending";
   const cancellationRequested = booking.cancellationStatus === "Requested";
+  const modificationRequest = booking.modificationRequest;
+  const modificationStatus = modificationRequest?.status;
   const canRequestCancellation =
     booking.paymentStatus === "Paid" &&
     !["cancelled", "declined", "completed"].includes(status.toLowerCase()) &&
-    !["Requested", "Approved"].includes(booking.cancellationStatus);
+    !["Requested", "Approved"].includes(booking.cancellationStatus) &&
+    modificationStatus !== "Requested";
+  const canRequestModification =
+    booking.paymentStatus === "Paid" &&
+    !["cancelled", "declined", "completed"].includes(status.toLowerCase()) &&
+    !["Requested", "Approved"].includes(booking.cancellationStatus) &&
+    !["Requested", "Approved"].includes(modificationStatus);
   return (
     <article className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -89,27 +104,66 @@ function BookingCard({ booking, onRequestCancellation, isRequestingCancellation 
         </p>
       )}
       {booking.paymentStatus === "Paid" && (
-        <div className="mt-4 border-t border-[#edf0eb] pt-4">
-          {cancellationRequested ? (
-            <p className="text-sm text-[#8a6838]" role="status">
-              Cancellation request submitted; awaiting review.
-            </p>
-          ) : booking.cancellationStatus === "Approved" ? (
-            <p className="text-sm text-[#315b47]" role="status">
-              Cancellation approved · Refund: {booking.refundStatus || "Not issued"}
-            </p>
-          ) : canRequestCancellation ? (
-            <button
-              type="button"
-              onClick={() => onRequestCancellation(booking)}
-              disabled={isRequestingCancellation}
-              className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
-            >
-              {isRequestingCancellation ? "Submitting request..." : "Request cancellation"}
-            </button>
-          ) : booking.cancellationStatus === "Rejected" ? (
-            <p className="text-sm text-[#7a7b75]">Cancellation request declined.</p>
-          ) : null}
+        <div className="mt-4 space-y-3 border-t border-[#edf0eb] pt-4">
+          <div>
+            {cancellationRequested ? (
+              <p className="text-sm text-[#8a6838]" role="status">
+                Cancellation request submitted; awaiting review.
+              </p>
+            ) : booking.cancellationStatus === "Approved" ? (
+              <p className="text-sm text-[#315b47]" role="status">
+                Cancellation approved · Refund: {booking.refundStatus || "Not issued"}
+              </p>
+            ) : canRequestCancellation ? (
+              <button
+                type="button"
+                onClick={() => onRequestCancellation(booking)}
+                disabled={isRequestingCancellation}
+                className="rounded-lg bg-[#fff1ef] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
+              >
+                {isRequestingCancellation ? "Submitting request..." : "Request cancellation"}
+              </button>
+            ) : booking.cancellationStatus === "Rejected" ? (
+              <p className="text-sm text-[#7a7b75]">Cancellation request declined.</p>
+            ) : null}
+          </div>
+          <div className="border-t border-[#edf0eb] pt-3">
+            {modificationStatus === "Requested" ? (
+              <p className="text-sm text-[#8a6838]" role="status">
+                Booking modification request submitted; awaiting operator review.
+              </p>
+            ) : modificationStatus === "Approved" ? (
+              <p className="text-sm text-[#315b47]" role="status">
+                Modification request approved. Your booking and payment have not
+                been changed automatically.
+              </p>
+            ) : (
+              <div>
+                {modificationStatus === "Declined" && (
+                  <p className="mb-2 text-sm text-[#7a7b75]">
+                    Modification request declined.
+                  </p>
+                )}
+                {modificationRequest?.message && (
+                  <p className="mb-2 whitespace-pre-wrap text-xs text-[#718078]">
+                    Previous request: {modificationRequest.message}
+                  </p>
+                )}
+                {canRequestModification && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestModification(booking)}
+                    disabled={isRequestingModification}
+                    className="rounded-lg border border-[#dfe7df] bg-[#f7f8f3] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:opacity-50"
+                  >
+                    {isRequestingModification
+                      ? "Submitting request..."
+                      : "Request booking modification"}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </article>
@@ -126,6 +180,9 @@ function CustomerBookings() {
   const [requestingCancellationId, setRequestingCancellationId] = useState(null);
   const [cancellationBooking, setCancellationBooking] = useState(null);
   const [cancellationError, setCancellationError] = useState("");
+  const [requestingModificationId, setRequestingModificationId] = useState(null);
+  const [modificationBooking, setModificationBooking] = useState(null);
+  const [modificationError, setModificationError] = useState("");
   const [paymentReturn, setPaymentReturn] = useState(false);
 
   useEffect(() => {
@@ -175,6 +232,7 @@ function CustomerBookings() {
         setPaymentReturn(true);
         setPaymentReturnError("");
         setError("");
+        notifySuccess("Payment and booking confirmed successfully.");
       } catch (paymentError) {
         if (cancelled) return;
         console.error("Unable to record Stripe payment return:", paymentError);
@@ -234,6 +292,7 @@ function CustomerBookings() {
         console.error("Unable to record cancellation request activity:", activityError),
       );
       setCancellationBooking(null);
+      notifySuccess("Cancellation request submitted successfully.");
       return true;
     } catch (requestError) {
       console.error("Unable to submit cancellation request:", requestError);
@@ -243,6 +302,55 @@ function CustomerBookings() {
       return false;
     } finally {
       setRequestingCancellationId(null);
+    }
+  }
+
+  async function requestModification(booking, message) {
+    const trimmedMessage = message.trim();
+    if (
+      !user
+      || booking.userId !== user.uid
+      || booking.paymentStatus !== "Paid"
+      || !trimmedMessage
+      || trimmedMessage.length > 1000
+      || ["cancelled", "declined", "completed"].includes(
+        String(booking.status || "").toLowerCase(),
+      )
+      || ["Requested", "Approved"].includes(booking.modificationRequest?.status)
+      || ["Requested", "Approved"].includes(booking.cancellationStatus)
+    ) {
+      return false;
+    }
+    setRequestingModificationId(booking.id);
+    setModificationError("");
+    try {
+      await updateDoc(doc(db, "bookings", booking.id), {
+        modificationRequest: {
+          status: "Requested",
+          message: trimmedMessage,
+          requestedAt: serverTimestamp(),
+          requestedBy: user.uid,
+        },
+        updatedAt: serverTimestamp(),
+      });
+      void recordActivity(
+        user,
+        "booking_modification_requested",
+        `Requested a booking modification for ${booking.tourName || "a booking"}`,
+      ).catch((activityError) =>
+        console.error("Unable to record booking modification activity:", activityError),
+      );
+      setModificationBooking(null);
+      notifySuccess("Booking modification request submitted successfully.");
+      return true;
+    } catch (requestError) {
+      console.error("Unable to submit booking modification request:", requestError);
+      setModificationError(
+        "We could not submit your modification request. Please try again.",
+      );
+      return false;
+    } finally {
+      setRequestingModificationId(null);
     }
   }
 
@@ -300,11 +408,14 @@ function CustomerBookings() {
         )}
 
         {user === undefined ? (
-          <div className="mt-10 rounded-2xl border border-[#e3e9e3] bg-white px-6 py-14 text-center text-sm text-[#7a8780]">
+          <div
+            className="mt-10 flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-10 text-center text-sm text-[#7a8780]"
+            role="status"
+          >
             Loading your bookings...
           </div>
         ) : !user ? (
-          <div className="mt-10 rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
+          <div className="mt-10 flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-10 text-center">
             <h2 className="font-serif text-2xl">Sign in to see your bookings</h2>
             <p className="mt-2 text-sm text-[#7a7b75]">
               Your booking history is available after you sign in.
@@ -343,6 +454,11 @@ function CustomerBookings() {
                       setCancellationBooking(selectedBooking);
                     }}
                     isRequestingCancellation={requestingCancellationId === booking.id}
+                    onRequestModification={(selectedBooking) => {
+                      setModificationError("");
+                      setModificationBooking(selectedBooking);
+                    }}
+                    isRequestingModification={requestingModificationId === booking.id}
                   />
                   ))}
                 </div>
@@ -366,6 +482,11 @@ function CustomerBookings() {
                       setCancellationBooking(selectedBooking);
                     }}
                     isRequestingCancellation={requestingCancellationId === booking.id}
+                    onRequestModification={(selectedBooking) => {
+                      setModificationError("");
+                      setModificationBooking(selectedBooking);
+                    }}
+                    isRequestingModification={requestingModificationId === booking.id}
                   />
                   ))}
                 </div>
@@ -389,7 +510,104 @@ function CustomerBookings() {
           }
         />
       )}
+      {modificationBooking && (
+        <ModificationRequestModal
+          booking={modificationBooking}
+          error={modificationError}
+          isSubmitting={requestingModificationId === modificationBooking.id}
+          onCancel={() => {
+            if (!requestingModificationId) setModificationBooking(null);
+          }}
+          onSubmit={(message) =>
+            requestModification(modificationBooking, message)
+          }
+        />
+      )}
       <Footer />
+    </div>
+  );
+}
+
+function ModificationRequestModal({
+  booking,
+  error,
+  isSubmitting,
+  onCancel,
+  onSubmit,
+}) {
+  const [message, setMessage] = useState("");
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const trimmedMessage = message.trim();
+    if (!trimmedMessage) return;
+    await onSubmit(trimmedMessage);
+  }
+
+  return (
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modification-request-title"
+        className="w-full max-w-lg rounded-3xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#71866f]">
+          Booking modification
+        </p>
+        <h2 id="modification-request-title" className="mt-2 font-serif text-2xl">
+          What would you like to change?
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-[#686b64]">
+          Describe your requested change for{" "}
+          <strong>{booking.tourName || "this trip"}</strong>. The tour operator
+          will review it. Approval does not automatically change your booking or
+          payment.
+        </p>
+        <form onSubmit={handleSubmit} className="mt-5">
+          <label
+            htmlFor="modification-request-message"
+            className="text-xs font-semibold text-[#59675e]"
+          >
+            Requested change
+          </label>
+          <textarea
+            id="modification-request-message"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            maxLength={1000}
+            required
+            rows={5}
+            placeholder="Please describe the change you are requesting..."
+            className="mt-2 w-full resize-y rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+          />
+          <p className="mt-1 text-right text-xs text-[#879289]">
+            {message.length}/1000
+          </p>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-[#a13e2b]">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSubmitting}
+              className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53] disabled:opacity-50"
+            >
+              Keep booking
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || !message.trim()}
+              className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSubmitting ? "Submitting..." : "Submit request"}
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }
