@@ -1,7 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, onSnapshot } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  where,
+} from "firebase/firestore";
 import { auth, db } from "../../services/firebase/firebase.js";
 import Icon from "../common/Icon.jsx";
 import LogoutModal from "../common/LogoutModal.jsx";
@@ -9,6 +15,12 @@ import logo from "../../assets/logo-128.jpg";
 import { recordActivity } from "../../services/firebase/activity.js";
 
 const AuthModal = lazy(() => import("./AuthModal.jsx"));
+
+function bookingNotificationTimestamp(booking) {
+  const value = booking.updatedAt || booking.paidAt || booking.createdAt || 0;
+  const date = value?.toDate?.() || new Date(value);
+  return Number.isNaN(date.getTime()) ? 0 : date.getTime();
+}
 
 function readCachedNavigationRole() {
   try {
@@ -34,6 +46,7 @@ function Navbar() {
     () => readCachedNavigationRole()?.role || "",
   );
   const [profileState, setProfileState] = useState(null);
+  const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
   const [signOutError, setSignOutError] = useState("");
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -45,6 +58,7 @@ function Navbar() {
         if (!currentUser) {
           sessionStorage.removeItem("customer-nav-session");
           setTokenRole("");
+          setHasUnreadNotifications(false);
         } else {
           const cachedSession = readCachedNavigationRole();
           setTokenRole(
@@ -88,6 +102,49 @@ function Navbar() {
       (error) => console.error("Unable to load customer profile:", error),
     );
   }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      return undefined;
+    }
+
+    const bookingsQuery = query(
+      collection(db, "bookings"),
+      where("userId", "==", user.uid),
+    );
+    const lastSeenKey = `customer-notifications-last-seen-${user.uid}`;
+    return onSnapshot(
+      bookingsQuery,
+      (snapshot) => {
+        const latestNotification = snapshot.docs.reduce(
+          (latest, booking) =>
+            Math.max(latest, bookingNotificationTimestamp(booking.data())),
+          0,
+        );
+        let lastSeen = 0;
+        try {
+          lastSeen = Number(localStorage.getItem(lastSeenKey) || 0);
+        } catch (error) {
+          console.error("Unable to read notification state:", error);
+        }
+
+        if (currentPath === "/notifications") {
+          if (latestNotification > lastSeen) {
+            try {
+              localStorage.setItem(lastSeenKey, String(latestNotification));
+            } catch (error) {
+              console.error("Unable to save notification state:", error);
+            }
+          }
+          setHasUnreadNotifications(false);
+          return;
+        }
+
+        setHasUnreadNotifications(latestNotification > lastSeen);
+      },
+      (error) => console.error("Unable to load notification badge:", error),
+    );
+  }, [user, currentPath]);
 
   useEffect(() => {
     function openAuth(event) {
@@ -206,11 +263,21 @@ function Navbar() {
             <>
               <Link
                 to="/notifications"
-                aria-label="Notifications"
+                aria-label={
+                  hasUnreadNotifications
+                    ? "Notifications, unread updates"
+                    : "Notifications"
+                }
                 title="Notifications"
                 className={`relative flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-[#f1eee7] ${currentPath === "/notifications" ? "text-[#315b47]" : "text-[#565a53]"}`}
               >
                 <Icon name="notifications" size={22} />
+                {hasUnreadNotifications && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-[#fcfaf6] bg-red-600"
+                  />
+                )}
               </Link>
               <details className="group relative">
                 <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-[#ece8df] bg-white py-1 pl-1 pr-2.5 shadow-sm transition hover:border-[#d9d2c4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47] [&::-webkit-details-marker]:hidden">
@@ -309,9 +376,22 @@ function Navbar() {
               <Link
                 to="/notifications"
                 onClick={closeMenu}
+                aria-label={
+                  hasUnreadNotifications
+                    ? "Notifications, unread updates"
+                    : "Notifications"
+                }
                 className="flex items-center gap-2 text-[#565a53]"
               >
-                <Icon name="notifications" size={20} />
+                <span className="relative flex">
+                  <Icon name="notifications" size={20} />
+                  {hasUnreadNotifications && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#fcfaf6] bg-red-600"
+                    />
+                  )}
+                </span>
                 Notifications
               </Link>
               <details className="group w-fit">

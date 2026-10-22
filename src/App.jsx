@@ -10,17 +10,17 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { auth, db } from "../services/firebase/firebase.js";
+import { auth, db } from "./services/firebase/firebase.js";
 
-const Customer = lazy(() => import("../pages/customer/CustomerPage.jsx"));
-const CustomerBookings = lazy(() => import("../pages/customer/CustomerBookingsPage.jsx"));
-const CustomerNotifications = lazy(() => import("../pages/customer/CustomerNotificationsPage.jsx"));
-const CustomerProfile = lazy(() => import("../pages/customer/CustomerProfilePage.jsx"));
-const OperatorApplicationPage = lazy(() => import("../pages/customer/OperatorApplicationPage.jsx"));
-const Payment = lazy(() => import("../pages/customer/PaymentPage.jsx"));
-const Admin = lazy(() => import("../pages/admin/AdminPage.jsx"));
-const Staff = lazy(() => import("../pages/staff/StaffPage.jsx"));
-const AuthAction = lazy(() => import("../pages/AuthAction.jsx"));
+const Customer = lazy(() => import("./pages/customer/CustomerPage.jsx"));
+const CustomerBookings = lazy(() => import("./pages/customer/CustomerBookingsPage.jsx"));
+const CustomerNotifications = lazy(() => import("./pages/customer/CustomerNotificationsPage.jsx"));
+const CustomerProfile = lazy(() => import("./pages/customer/CustomerProfilePage.jsx"));
+const OperatorApplicationPage = lazy(() => import("./pages/customer/OperatorApplicationPage.jsx"));
+const Payment = lazy(() => import("./pages/customer/PaymentPage.jsx"));
+const Admin = lazy(() => import("./pages/admin/AdminPage.jsx"));
+const Staff = lazy(() => import("./pages/staff/StaffPage.jsx"));
+const AuthAction = lazy(() => import("./pages/AuthAction.jsx"));
 
 function App() {
   const [user, setUser] = useState(undefined);

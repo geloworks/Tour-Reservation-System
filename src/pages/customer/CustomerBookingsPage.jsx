@@ -276,9 +276,15 @@ function CustomerBookings() {
           booked.
         </p>
         {paymentReturn && (
-          <p role="status" className="mt-6 rounded-xl bg-[#e8f2e8] px-4 py-3 text-sm text-[#315b47]">
-            Payment completed. Your booking is being confirmed and should appear here shortly.
-          </p>
+          <div
+            role="status"
+            className="mt-6 rounded-xl bg-[#e8f2e8] px-4 py-3 text-sm text-[#315b47]"
+          >
+            <p className="font-semibold">Payment successful!</p>
+            <p className="mt-1">
+              Your booking is being confirmed and should appear here shortly.
+            </p>
+          </div>
         )}
         {paymentReturnError && (
           <div role="alert" className="mt-6 rounded-xl bg-[#fff0ec] px-4 py-3 text-sm text-[#a13e2b]">

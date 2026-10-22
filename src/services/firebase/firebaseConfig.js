@@ -1,10 +1,10 @@
 const firebaseConfig = {
-  apiKey: "AIzaSyBLZLsQR8-gyV0-_Y1VCjfKiB7s20ldtkU",
-  authDomain: "elsewhere-app-89bcc.firebaseapp.com",
-  projectId: "elsewhere-app-89bcc",
-  messagingSenderId: "612984324588",
-  appId: "1:612984324588:web:54678a5e485cac19f400c9",
-  measurementId: "G-5CEPZES5YB",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
 export default firebaseConfig;

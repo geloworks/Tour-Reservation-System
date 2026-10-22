@@ -1,8 +1,6 @@
 import { peso } from "../../utils/formatters.js";
 import { getTimestamp } from "../../utils/adminUtils.js";
 
-
-
 export function AdminLoading() {
   return (
     <div className="rounded-2xl border border-[#e3e9e3] bg-white px-6 py-20 text-center text-sm text-[#7a8780]">
