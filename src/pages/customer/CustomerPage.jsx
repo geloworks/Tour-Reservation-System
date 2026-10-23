@@ -33,6 +33,29 @@ function reviewDate(review) {
   return review.createdAt?.toDate?.() || new Date(review.createdAt || 0);
 }
 
+function isActiveBookingForDeparture(booking, tour) {
+  const status = String(booking.status || "").toLowerCase();
+  const paymentStatus = String(booking.paymentStatus || "").toLowerCase();
+  return (booking.packageId || booking.tourId) === tour.id
+    && String(booking.tourDate || "").slice(0, 10)
+      === String(tour.date || "").slice(0, 10)
+    && !["cancelled", "declined", "completed"].includes(status)
+    && booking.cancellationStatus !== "Approved"
+    && !["refunded", "partially refunded"].includes(paymentStatus);
+}
+
+function getBookingStatusForDeparture(bookings, tour) {
+  const activeBookings = bookings.filter((item) =>
+    isActiveBookingForDeparture(item, tour),
+  );
+  if (!activeBookings.length) return "";
+  return activeBookings.some(
+    (booking) => String(booking.status || "").toLowerCase() === "confirmed",
+  )
+    ? "confirmed"
+    : "pending";
+}
+
 function Customer() {
   const { pathname } = useLocation();
   const { tourId = "" } = useParams();
@@ -43,6 +66,11 @@ function Customer() {
   const [firestoreTours, setFirestoreTours] = useState([]);
   const [isLoadingTours, setIsLoadingTours] = useState(true);
   const [user, setUser] = useState(null);
+  const [customerBookingSnapshot, setCustomerBookingSnapshot] = useState({
+    userId: null,
+    bookings: [],
+    error: "",
+  });
   const [bookingTour, setBookingTour] = useState(null);
   const [bookingError, setBookingError] = useState("");
   const [detailsTour, setDetailsTour] = useState(null);
@@ -55,11 +83,27 @@ function Customer() {
   const [placeDetails, setPlaceDetails] = useState(null);
   const [isLoadingPlaceDetails, setIsLoadingPlaceDetails] = useState(false);
   const [placeDetailsError, setPlaceDetailsError] = useState("");
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const isLoadingCustomerBookings = Boolean(
+    user && customerBookingSnapshot.userId !== user.uid,
+  );
+  const customerBookings = customerBookingSnapshot.userId === user?.uid
+    ? customerBookingSnapshot.bookings
+    : [];
+  const customerBookingsError = customerBookingSnapshot.userId === user?.uid
+    ? customerBookingSnapshot.error
+    : "";
   const publicTours = useMemo(
     () => firestoreTours.filter(
-      (tour) => !tour.status || tour.status === "Active",
+      (tour) =>
+        (!tour.status || tour.status === "Active")
+        && tour.scheduleStatus !== "Completed"
+        && (
+          !tour.date
+          || String(tour.date).slice(0, 10) >= today
+        ),
     ),
-    [firestoreTours],
+    [firestoreTours, today],
   );
 
   useEffect(() => {
@@ -84,6 +128,35 @@ function Customer() {
   }, []);
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const customerBookingsQuery = query(
+      collection(db, "bookings"),
+      where("userId", "==", user.uid),
+    );
+    return onSnapshot(
+      customerBookingsQuery,
+      (snapshot) => {
+        setCustomerBookingSnapshot({
+          userId: user.uid,
+          bookings: snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          })),
+          error: "",
+        });
+      },
+      (error) => {
+        console.error("Unable to check existing customer bookings:", error);
+        setCustomerBookingSnapshot({
+          userId: user.uid,
+          bookings: [],
+          error: "We could not check your current bookings. The server will verify before payment.",
+        });
+      },
+    );
+  }, [user]);
 
   useEffect(() => {
     if (!detailsTour?.id) {
@@ -232,6 +305,21 @@ function Customer() {
     navigate(`/tour/${tour.id}`);
   }
 
+  function isOwnedByCurrentUser(tour) {
+    return Boolean(
+      user
+      && (
+        tour.createdBy === user.uid
+        || tour.assignedOperatorId === user.uid
+      ),
+    );
+  }
+
+  function getCustomerBookingStatus(tour) {
+    if (!user || isLoadingCustomerBookings) return "";
+    return getBookingStatusForDeparture(customerBookings, tour);
+  }
+
   function toggleSaved(id) {
     setSavedTours((current) =>
       current.includes(id)
@@ -242,14 +330,38 @@ function Customer() {
 
   function handleBook(tour) {
     setBookingError("");
+    if (isOwnedByCurrentUser(tour)) {
+      setBookingError("You cannot book a tour package that you manage.");
+      return;
+    }
     if (!tour.date) {
       setBookingError("The operator has not scheduled a departure for this package yet.");
+      return;
+    }
+    if (
+      tour.scheduleStatus === "Completed"
+      || String(tour.date).slice(0, 10) < new Date().toISOString().slice(0, 10)
+    ) {
+      setBookingError("This departure is completed or has already passed and is no longer available for booking.");
       return;
     }
     if (!user) {
       window.dispatchEvent(
         new CustomEvent("open-auth", { detail: { mode: "login" } }),
       );
+      return;
+    }
+    const existingBookingStatus = getCustomerBookingStatus(tour);
+    if (existingBookingStatus) {
+      setBookingError(
+        existingBookingStatus === "confirmed"
+          ? "Your booking for this departure is already confirmed."
+          : "Your booking request for this departure is still pending.",
+      );
+      return;
+    }
+    if (isLoadingCustomerBookings) {
+      setBookingError("Checking your existing bookings. Please try again in a moment.");
       return;
     }
     setBookingTour(tour);
@@ -259,6 +371,16 @@ function Customer() {
     event.preventDefault();
     if (!bookingTour || !user) return;
     setBookingError("");
+    if (isLoadingCustomerBookings) {
+      setBookingError("Checking your existing bookings. Please try again in a moment.");
+      return;
+    }
+    if (customerBookings.some((booking) =>
+      isActiveBookingForDeparture(booking, bookingTour),
+    )) {
+      setBookingError("You already have an active booking for this tour departure. Visit My bookings to view it.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const usesAgePricing = Number.isFinite(Number(bookingTour.adultPrice));
     const adults = usesAgePricing ? Number(form.get("adults")) : 0;
@@ -313,6 +435,29 @@ function Customer() {
     ? tourReviews.reduce((total, review) => total + Number(review.rating), 0) / tourReviews.length
     : Number(detailsTour?.rating);
   const apiPlaceRating = Number(placeDetails?.rate ?? placeDetails?.rating);
+  const existingDepartureBooking = bookingTour
+    ? customerBookings.find((booking) =>
+      isActiveBookingForDeparture(booking, bookingTour),
+    )
+    : null;
+  const detailsBookingStatus = detailsTour
+    ? getCustomerBookingStatus(detailsTour)
+    : "";
+  const detailsBookingButtonLabel = isOwnedByCurrentUser(detailsTour || {})
+    ? "Your tour package"
+    : detailsBookingStatus === "confirmed"
+      ? "Already Booked"
+      : detailsBookingStatus === "pending"
+        ? "Pending Booking"
+        : user && isLoadingCustomerBookings
+          ? "Checking booking..."
+          : detailsTour?.date
+            ? "Book this trip"
+            : "Departure date to be announced";
+  const detailsBookingDisabled = !detailsTour?.date
+    || isOwnedByCurrentUser(detailsTour || {})
+    || Boolean(detailsBookingStatus)
+    || Boolean(user && isLoadingCustomerBookings);
 
   return (
     <div className="min-h-screen overflow-hidden bg-[#fcfaf6] text-[#20231f]">
@@ -331,9 +476,12 @@ function Customer() {
             tours={publicTours}
             isLoading={isLoadingTours}
             savedTours={savedTours}
+            isOwnedByCurrentUser={isOwnedByCurrentUser}
             onToggleSaved={toggleSaved}
             onBook={handleBook}
             onViewDetails={handleViewDetails}
+            getBookingStatus={getCustomerBookingStatus}
+            isCheckingBookings={Boolean(user && isLoadingCustomerBookings)}
           />
         ) : (
           <>
@@ -342,9 +490,12 @@ function Customer() {
               tours={publicTours}
               isLoading={isLoadingTours}
               savedTours={savedTours}
+              isOwnedByCurrentUser={isOwnedByCurrentUser}
               onToggleSaved={toggleSaved}
               onBook={handleBook}
               onViewDetails={handleViewDetails}
+              getBookingStatus={getCustomerBookingStatus}
+              isCheckingBookings={Boolean(user && isLoadingCustomerBookings)}
             />
             <HowItWorks />
             <StorySection />
@@ -578,10 +729,11 @@ function Customer() {
                       setDetailsTour(null);
                       handleBook(detailsTour);
                     }}
-                    disabled={!detailsTour.date}
+                    disabled={detailsBookingDisabled}
+                    title={isOwnedByCurrentUser(detailsTour) ? "You cannot book a package you manage." : undefined}
                     className="mt-6 w-full rounded-full bg-white px-5 py-3.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef4ed] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {detailsTour.date ? "Book this trip" : "Departure date to be announced"}
+                    {detailsBookingButtonLabel}
                   </button>
                 </aside>
               )}
@@ -592,10 +744,10 @@ function Customer() {
                 setDetailsTour(null);
                 handleBook(detailsTour);
               }}
-              disabled={!detailsTour.date}
+              disabled={detailsBookingDisabled}
               className="mt-7 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {detailsTour.date ? "Book this trip" : "Departure date to be announced"}
+              {detailsBookingButtonLabel}
             </button>}
           </section>
         </div>
@@ -630,6 +782,31 @@ function Customer() {
                 ×
               </button>
             </div>
+            {isLoadingCustomerBookings ? (
+              <p className="mt-5 rounded-xl bg-[#f0f3ef] px-4 py-3 text-sm text-[#596b58]" role="status">
+                Checking your existing bookings...
+              </p>
+            ) : existingDepartureBooking ? (
+              <div className="mt-5 rounded-xl bg-[#fff5e5] px-4 py-3 text-sm text-[#76541f]">
+                <p className="font-semibold">
+                  You already have an active booking for this departure.
+                </p>
+                <p className="mt-1">
+                  A second booking for the same tour and date is not allowed.
+                </p>
+                <Link
+                  to="/bookings"
+                  onClick={() => setBookingTour(null)}
+                  className="mt-2 inline-block font-semibold underline underline-offset-2"
+                >
+                  View my bookings
+                </Link>
+              </div>
+            ) : customerBookingsError ? (
+              <p className="mt-5 rounded-xl bg-[#f0f3ef] px-4 py-3 text-sm text-[#596b58]">
+                {customerBookingsError}
+              </p>
+            ) : null}
             <form onSubmit={handleBookingSubmit} className="mt-7 space-y-5">
               {Number.isFinite(Number(bookingTour.adultPrice)) ? (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -672,9 +849,12 @@ function Customer() {
                 </span>
                 <button
                   type="submit"
+                  disabled={isLoadingCustomerBookings || Boolean(existingDepartureBooking)}
                   className="rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Continue to payment
+                  {existingDepartureBooking
+                    ? "Already booked"
+                    : "Continue to payment"}
                 </button>
               </div>
               {bookingError && (

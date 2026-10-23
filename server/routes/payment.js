@@ -1,7 +1,8 @@
 const express = require("express");
 const recordPaidBooking = require("../services/recordPaidBooking");
-const refundOverCapacityPayment = require("../services/refundOverCapacityPayment");
+const refundRejectedBookingPayment = require("../services/refundRejectedBookingPayment");
 const { reserveBookingCapacity } = require("../services/bookingCapacity");
+const { applyModificationPayment } = require("../services/bookingModification");
 
 function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
   const router = express.Router();
@@ -25,19 +26,36 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             error: "This payment does not belong to the signed-in account.",
           });
         }
+        if (paymentIntent.metadata?.kind === "modification_balance") {
+          await applyModificationPayment({ admin, db, paymentIntent });
+          return response.json({
+            bookingId: paymentIntent.metadata.bookingId,
+            modification: true,
+          });
+        }
         await recordPaidBooking({ admin, db, paymentIntent });
         return response.json({ bookingId: paymentIntent.id });
       } catch (error) {
-        if (error.code === "BOOKING_CAPACITY_EXCEEDED") {
+        if (
+          ["BOOKING_CAPACITY_EXCEEDED", "DUPLICATE_ACTIVE_BOOKING"]
+            .includes(error.code)
+        ) {
           try {
-            await refundOverCapacityPayment(stripe, {
-              id: paymentIntentId,
-            });
+            const reason = error.code === "DUPLICATE_ACTIVE_BOOKING"
+              ? "duplicate_active_booking"
+              : "booking_capacity_exceeded";
+            await refundRejectedBookingPayment(
+              stripe,
+              { id: paymentIntentId },
+              reason,
+            );
             return response.status(409).json({
-              error: "This tour no longer has enough capacity. Your payment has been refunded.",
+              error: error.code === "DUPLICATE_ACTIVE_BOOKING"
+                ? "You already have an active booking for this tour departure. The duplicate payment has been refunded."
+                : "This tour no longer has enough capacity. Your payment has been refunded.",
             });
           } catch (refundError) {
-            console.error("Unable to refund over-capacity payment:", refundError);
+            console.error("Unable to refund rejected booking payment:", refundError);
             return response.status(500).json({
               error: "The booking could not be confirmed and the payment refund is being retried.",
             });
@@ -50,6 +68,114 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             error: error.code === "INVALID_PAYMENT_BOOKING"
               ? "Payment is not confirmed yet. Please refresh your bookings shortly."
               : "Payment succeeded, but the booking could not be saved. Please try again shortly.",
+        });
+      }
+    },
+  );
+
+  router.post(
+    "/api/customer/reviews",
+    verifyFirebaseUser,
+    async (request, response) => {
+      const { bookingId, rating, comment } = request.body || {};
+      const trimmedComment = typeof comment === "string" ? comment.trim() : "";
+      if (
+        typeof bookingId !== "string"
+        || !bookingId
+        || bookingId.length > 200
+        || !Number.isInteger(rating)
+        || rating < 1
+        || rating > 5
+        || trimmedComment.length > 1000
+      ) {
+        return response.status(400).json({
+          error: "Provide a valid booking, rating, and review.",
+        });
+      }
+
+      const bookingReference = db.collection("bookings").doc(bookingId);
+      const reviewReference = db.collection("reviews").doc(`booking_${bookingId}`);
+      try {
+        await db.runTransaction(async (transaction) => {
+          const bookingSnapshot = await transaction.get(bookingReference);
+          if (!bookingSnapshot.exists) {
+            throw Object.assign(new Error("The booking could not be found."), {
+              status: 404,
+            });
+          }
+          const booking = bookingSnapshot.data();
+          if (booking.userId !== request.firebaseUser.uid) {
+            throw Object.assign(
+              new Error("You can only review your own completed bookings."),
+              { status: 403 },
+            );
+          }
+          if (
+            booking.paymentStatus !== "Paid"
+            || String(booking.status || "").toLowerCase() !== "completed"
+            || booking.cancellationStatus === "Approved"
+          ) {
+            throw Object.assign(
+              new Error("Only completed, paid tours can be reviewed."),
+              { status: 409 },
+            );
+          }
+          const tourId = booking.tourId || booking.packageId;
+          if (!tourId) {
+            throw Object.assign(
+              new Error("This booking is not linked to a tour package."),
+              { status: 409 },
+            );
+          }
+          const tourReference = db.collection("tourPackages").doc(tourId);
+          const [tourSnapshot, reviewSnapshot] = await Promise.all([
+            transaction.get(tourReference),
+            transaction.get(reviewReference),
+          ]);
+          if (
+            !tourSnapshot.exists
+            || tourSnapshot.data().scheduleStatus !== "Completed"
+          ) {
+            throw Object.assign(
+              new Error("This tour has not been marked as completed yet."),
+              { status: 409 },
+            );
+          }
+          if (booking.reviewId || reviewSnapshot.exists) {
+            throw Object.assign(
+              new Error("You have already reviewed this booking."),
+              { status: 409 },
+            );
+          }
+
+          const createdAt = admin.firestore.FieldValue.serverTimestamp();
+          transaction.create(reviewReference, {
+            bookingId,
+            tourId,
+            userId: request.firebaseUser.uid,
+            customerName: booking.customerName || "Traveler",
+            rating,
+            comment: trimmedComment,
+            status: "Visible",
+            createdAt,
+          });
+          transaction.update(bookingReference, {
+            reviewId: reviewReference.id,
+            reviewedAt: createdAt,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        });
+        return response.json({
+          submitted: true,
+          reviewId: reviewReference.id,
+        });
+      } catch (error) {
+        if (error.status) {
+          return response.status(error.status).json({ error: error.message });
+        }
+        console.error("Unable to submit tour review:", error);
+        return response.status(500).json({
+          error: "Unable to submit your review. Please try again.",
         });
       }
     },
@@ -88,6 +214,14 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             .json({ error: "The selected tour was not found." });
         }
         const tour = tourSnapshot.data();
+        if (
+          tour.createdBy === request.firebaseUser.uid
+          || tour.assignedOperatorId === request.firebaseUser.uid
+        ) {
+          return response.status(403).json({
+            error: "You cannot book a tour package that you manage.",
+          });
+        }
         if (tour.status && tour.status !== "Active") {
           return response
             .status(409)
@@ -97,6 +231,14 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
         if (!departureDate) {
           return response.status(409).json({
             error: "This package does not have a scheduled departure yet.",
+          });
+        }
+        if (
+          tour.scheduleStatus === "Completed"
+          || departureDate < new Date().toISOString().slice(0, 10)
+        ) {
+          return response.status(409).json({
+            error: "This departure is completed or has already passed and is no longer available for booking.",
           });
         }
         const bookingDeadlineDays = Number(tour.bookingDeadlineDays || 0);
@@ -186,7 +328,12 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
           });
         } catch (error) {
           if (
-            ["BOOKING_CAPACITY_EXCEEDED", "TOUR_UNAVAILABLE", "TOUR_NOT_FOUND"]
+            [
+              "BOOKING_CAPACITY_EXCEEDED",
+              "DUPLICATE_ACTIVE_BOOKING",
+              "TOUR_UNAVAILABLE",
+              "TOUR_NOT_FOUND",
+            ]
               .includes(error.code)
           ) {
             return response.status(
@@ -222,9 +369,16 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
               children: String(usesAgePricing ? childCount : 0),
               cancellationPolicy: String(tour.cancellationPolicy || "").slice(0, 40),
               cancellationRefundPercentage: String(
-                Number.isFinite(Number(tour.cancellationRefundPercentage))
+                tour.cancellationRefundPercentage !== null
+                  && tour.cancellationRefundPercentage !== undefined
+                  && tour.cancellationRefundPercentage !== ""
+                  && Number.isFinite(Number(tour.cancellationRefundPercentage))
                   ? Math.min(Math.max(Number(tour.cancellationRefundPercentage), 0), 100)
-                  : 100,
+                  : ({
+                      flexible: 100,
+                      moderate: 75,
+                      strict: 50,
+                    }[String(tour.cancellationPolicy || "").trim().toLowerCase()] ?? 100),
               ),
               notes: typeof notes === "string" ? notes.slice(0, 500) : "",
             },

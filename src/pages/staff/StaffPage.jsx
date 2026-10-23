@@ -27,9 +27,16 @@ import { auth, db } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
 import {
   deleteOperatorTour,
+  reviewBookingModification,
+  requestOperatorDepartureChange,
   scheduleOperatorTour,
+  setOperatorDepartureStatus,
   updateOperatorTour,
 } from "../../services/operatorApplications.js";
+import {
+  appendBookingNotification,
+  createBookingNotificationEvent,
+} from "../../utils/bookingNotificationHistory.js";
 import { notifySuccess } from "../../utils/notifications.js";
 
 const sections = [
@@ -221,20 +228,19 @@ function Staff({ user }) {
     setErrorMessage("");
     try {
       if (tourPackage.createdBy !== user.uid && tourPackage.assignedOperatorId !== user.uid) {
-        setErrorMessage("You can only edit packages assigned to you.");
-        return false;
+        throw new Error("You can only edit packages assigned to you.");
       }
       if (tourPackage.status === "Archived") {
-        setErrorMessage(
-          "Archived packages cannot be edited.",
-        );
-        return false;
+        throw new Error("Archived packages cannot be edited.");
+      }
+      if (tourPackage.pendingChanges) {
+        throw new Error("This package already has changes awaiting admin review.");
       }
       await updateOperatorTour(user, tourPackage.id, packageData);
-      await recordActivity(user, "tour_package_updated", `Updated package: ${packageData.name}`).catch(
+      await recordActivity(user, "tour_package_update_submitted", `Submitted package changes for admin review: ${packageData.name}`).catch(
         (error) => console.error("Unable to record package activity:", error),
       );
-      notifySuccess("Tour package updated successfully.");
+      notifySuccess("Package changes submitted for admin approval.");
       return true;
     } catch (error) {
       console.error("Unable to update tour package:", error);
@@ -242,7 +248,7 @@ function Staff({ user }) {
         error?.message
           || "Unable to update the package. Please try again.",
       );
-      return false;
+      throw error;
     }
   }
 
@@ -283,17 +289,19 @@ function Staff({ user }) {
     }
 
     try {
-      const [packageBookings, tourBookings] = await Promise.all([
-        getDocs(
-          query(collection(db, "bookings"), where("packageId", "==", tourPackage.id)),
-        ),
-        getDocs(
-          query(collection(db, "bookings"), where("tourId", "==", tourPackage.id)),
-        ),
-      ]);
-      if (!packageBookings.empty || !tourBookings.empty) {
-        setErrorMessage("Departure dates cannot be changed or removed after bookings exist.");
-        return false;
+      if (tourPackage.scheduleStatus !== "Completed") {
+        const [packageBookings, tourBookings] = await Promise.all([
+          getDocs(
+            query(collection(db, "bookings"), where("packageId", "==", tourPackage.id)),
+          ),
+          getDocs(
+            query(collection(db, "bookings"), where("tourId", "==", tourPackage.id)),
+          ),
+        ]);
+        if (!packageBookings.empty || !tourBookings.empty) {
+          setErrorMessage("Departure dates cannot be changed or removed after bookings exist.");
+          return false;
+        }
       }
       await scheduleOperatorTour(user, tourPackage.id, nextDate);
       await recordActivity(
@@ -313,6 +321,60 @@ function Staff({ user }) {
         error?.message
           || "Unable to update this departure. Please try again.",
       );
+      return false;
+    }
+  }
+
+  async function submitDepartureChange(tourPackage, request) {
+    if (
+      tourPackage.createdBy !== user.uid
+      && tourPackage.assignedOperatorId !== user.uid
+    ) {
+      throw new Error("You can only manage departures for packages assigned to you.");
+    }
+    try {
+      await requestOperatorDepartureChange(user, tourPackage.id, request);
+      await recordActivity(
+        user,
+        "tour_departure_change_requested",
+        `Requested to ${request.type === "cancel" ? "cancel" : "reschedule"} the departure for ${tourPackage.name}: ${request.reason}`,
+      ).catch((error) =>
+        console.error("Unable to record departure request activity:", error),
+      );
+      notifySuccess("Departure change request sent to the admin.");
+      return true;
+    } catch (error) {
+      console.error("Unable to submit departure change request:", error);
+      setErrorMessage(
+        error?.message || "Unable to submit the departure change request.",
+      );
+      throw error;
+    }
+  }
+
+  async function updateDepartureStatus(tourPackage, status) {
+    setErrorMessage("");
+    if (
+      tourPackage.createdBy !== user.uid
+      && tourPackage.assignedOperatorId !== user.uid
+    ) {
+      setErrorMessage("You can only manage departures for packages assigned to you.");
+      return false;
+    }
+    try {
+      await setOperatorDepartureStatus(user, tourPackage.id, status);
+      await recordActivity(
+        user,
+        `tour_departure_status_${status.toLowerCase()}`,
+        `Marked ${tourPackage.name || "tour departure"} as ${status.toLowerCase()}.`,
+      ).catch((error) =>
+        console.error("Unable to record departure status activity:", error),
+      );
+      notifySuccess(`Departure status changed to ${status.toLowerCase()}.`);
+      return true;
+    } catch (error) {
+      console.error("Unable to update departure status:", error);
+      setErrorMessage(error?.message || "Unable to update the departure status.");
       return false;
     }
   }
@@ -360,6 +422,14 @@ function Staff({ user }) {
     try {
       await updateDoc(doc(db, "bookings", booking.id), {
         status,
+        ...appendBookingNotification(createBookingNotificationEvent({
+          type: "booking",
+          title: status === "Confirmed" ? "Booking confirmed" : "Booking declined",
+          message: status === "Confirmed"
+            ? `Your booking for ${booking.tourName || "your tour"} has been confirmed.`
+            : `Your booking request for ${booking.tourName || "your tour"} was declined. Contact the tour operator if you have questions.`,
+          status,
+        })),
         updatedAt: serverTimestamp(),
       });
       await recordActivity(
@@ -392,7 +462,17 @@ function Staff({ user }) {
           || tourPackage.assignedOperatorId === user.uid
         ),
     );
-    if (!ownedPackage || booking.modificationRequest?.status !== "Requested") {
+    const canRetryRefund =
+      status === "Approved"
+      && booking.modificationRequest?.status === "Approved"
+      && booking.modificationRequest?.paymentAdjustmentStatus === "Refund processing";
+    if (
+      !ownedPackage
+      || (
+        booking.modificationRequest?.status !== "Requested"
+        && !canRetryRefund
+      )
+    ) {
       setErrorMessage("This booking modification request is no longer available.");
       return;
     }
@@ -401,14 +481,7 @@ function Staff({ user }) {
     setUpdatingBookingId(booking.id);
     setErrorMessage("");
     try {
-      await updateDoc(doc(db, "bookings", booking.id), {
-        "modificationRequest.status": status,
-        "modificationRequest.reviewedAt": serverTimestamp(),
-        "modificationRequest.reviewedBy": user.uid,
-        "modificationRequest.reviewedByName":
-          user.displayName || user.email || "Tour operator",
-        updatedAt: serverTimestamp(),
-      });
+      const result = await reviewBookingModification(user, booking.id, status);
       await recordActivity(
         user,
         status === "Approved"
@@ -419,14 +492,12 @@ function Staff({ user }) {
         console.error("Unable to record modification review activity:", error),
       );
       notifySuccess(
-        `Booking modification request ${status.toLowerCase()} successfully.`,
+        result.message || `Booking modification request ${status.toLowerCase()} successfully.`,
       );
     } catch (error) {
       console.error("Unable to review booking modification request:", error);
       setErrorMessage(
-        error?.code === "permission-denied"
-          ? "Unable to review this request. Check your Firestore rules."
-          : "Unable to review this booking modification request. Please try again.",
+        error.message || "Unable to review this booking modification request. Please try again.",
       );
     } finally {
       setUpdatingBookingId(null);
@@ -495,11 +566,14 @@ function Staff({ user }) {
               packages={data.packages}
               bookings={data.bookings}
               onSaveDeparture={updateDeparture}
+              onSetDepartureStatus={updateDepartureStatus}
+              onRequestDepartureChange={submitDepartureChange}
             />
           ) : section === "Booking Requests" ? (
             <StaffBookingRequests bookings={data.bookings} onStatusChange={updateBookingStatus} updatingBookingId={updatingBookingId} />
           ) : section === "Modification Requests" ? (
             <StaffModificationRequests
+              packages={data.packages}
               bookings={data.bookings}
               onReview={reviewModificationRequest}
               updatingBookingId={updatingBookingId}

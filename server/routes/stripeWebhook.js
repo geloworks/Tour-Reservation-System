@@ -1,6 +1,14 @@
 const express = require("express");
 const recordPaidBooking = require("../services/recordPaidBooking");
-const refundOverCapacityPayment = require("../services/refundOverCapacityPayment");
+const refundRejectedBookingPayment = require("../services/refundRejectedBookingPayment");
+const {
+  applyModificationPayment,
+  finalizeModificationRefund,
+} = require("../services/bookingModification");
+const {
+  appendBookingNotifications,
+  createBookingNotificationEvent,
+} = require("../services/bookingNotificationHistory");
 
 function createStripeWebhookRouter({ admin, db, stripe }) {
   const router = express.Router();
@@ -31,6 +39,23 @@ function createStripeWebhookRouter({ admin, db, stripe }) {
         )
       ) {
         const refund = event.data.object;
+        if (refund.metadata?.type === "booking_modification_refund") {
+          try {
+            const bookingId = refund.metadata.bookingId;
+            if (!bookingId) return response.json({ received: true });
+            const bookingReference = db.collection("bookings").doc(bookingId);
+            await finalizeModificationRefund({
+              admin,
+              db,
+              bookingReference,
+              refund,
+            });
+            return response.json({ received: true });
+          } catch (error) {
+            console.error("Unable to finalize modification refund:", error);
+            return response.status(500).send("Unable to finalize modification refund.");
+          }
+        }
         const paymentIntentId =
           typeof refund.payment_intent === "string"
             ? refund.payment_intent
@@ -38,37 +63,142 @@ function createStripeWebhookRouter({ admin, db, stripe }) {
         if (!paymentIntentId) return response.json({ received: true });
 
         try {
-          const matchingBookings = await db
-            .collection("bookings")
-            .where("paymentIntentId", "==", paymentIntentId)
-            .limit(1)
-            .get();
-          if (!matchingBookings.empty) {
-            const bookingDocument = matchingBookings.docs[0];
+          let bookingReference = refund.metadata?.bookingId
+            ? db.collection("bookings").doc(refund.metadata.bookingId)
+            : null;
+          if (!bookingReference) {
+            const matchingBookings = await db
+              .collection("bookings")
+              .where("paymentIntentId", "==", paymentIntentId)
+              .limit(1)
+              .get();
+            bookingReference = matchingBookings.docs[0]?.ref || null;
+          }
+          if (bookingReference) {
+            const bookingSnapshot = await bookingReference.get();
+            if (!bookingSnapshot.exists) return response.json({ received: true });
+            const bookingDocument = bookingSnapshot;
             const refundStatus = String(refund.status || "pending");
-            const booking = bookingDocument.data();
-            await bookingDocument.ref.update({
-              refundId: refund.id,
-              refundStatus,
-              paymentStatus:
-                refundStatus === "succeeded"
-                  ? Number(refund.amount || 0) < Number(booking.amount || 0) * 100
-                    ? "Partially refunded"
-                    : "Refunded"
-                  : refundStatus === "failed"
-                    ? "Paid"
-                    : "Refund pending",
-              ...(refundStatus === "succeeded"
-                ? {
-                    refundedAt: admin.firestore.FieldValue.serverTimestamp(),
-                    refundedAmount: Number(refund.amount || 0) / 100,
-                  }
-                : {}),
-              ...(refundStatus === "failed" &&
-              booking.bookingStatusBeforeCancellation
-                ? { status: booking.bookingStatusBeforeCancellation }
-                : {}),
-              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            const timestamp = admin.firestore.FieldValue.serverTimestamp();
+            const historyEvent = createBookingNotificationEvent(admin, {
+              eventId: `${refund.id}-${refundStatus}`,
+              type: "refund",
+              title: refundStatus === "succeeded"
+                ? "Refund processed"
+                : refundStatus === "failed"
+                  ? "Refund failed"
+                  : "Refund processing",
+              message: refundStatus === "succeeded"
+                ? `A refund of PHP ${(Number(refund.amount || 0) / 100).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${bookingDocument.data().tourName || "your tour"} has been successfully processed.`
+                : refundStatus === "failed"
+                  ? `The refund for ${bookingDocument.data().tourName || "your tour"} could not be processed. Please contact support.`
+                  : `Your refund for ${bookingDocument.data().tourName || "your tour"} is being processed.`,
+              status: refundStatus,
+            });
+            await db.runTransaction(async (transaction) => {
+              const latestSnapshot = await transaction.get(bookingReference);
+              if (!latestSnapshot.exists) return;
+              const booking = latestSnapshot.data();
+              const existingRefundResult = booking.refundResults?.[refund.id];
+              const effectiveRefundStatus =
+                ["succeeded", "failed"].includes(existingRefundResult?.status)
+                && refundStatus === "pending"
+                  ? existingRefundResult.status
+                  : refundStatus;
+              const refundResults = {
+                ...(booking.refundResults || {}),
+                [refund.id]: {
+                  status: effectiveRefundStatus,
+                  amount: Number(refund.amount || 0),
+                },
+              };
+              const refundIds = Array.isArray(booking.refundIds)
+                && booking.refundIds.length
+                ? booking.refundIds
+                : [refund.id];
+              const expectedCount = Number(
+                booking.refundExpectedCount || refund.metadata?.refundCount || 1,
+              );
+              const hasAllRefundIds = refundIds.length >= expectedCount;
+              const allRefundsSucceeded = hasAllRefundIds
+                && refundIds.every(
+                  (refundId) => refundResults[refundId]?.status === "succeeded",
+                );
+              const anyRefundFailed = refundIds.some(
+                (refundId) => refundResults[refundId]?.status === "failed",
+              );
+              const aggregateRefundStatus = allRefundsSucceeded
+                ? "succeeded"
+                : anyRefundFailed
+                  ? "failed"
+                  : "pending";
+              const refundedAmountCents = refundIds.reduce(
+                (total, refundId) =>
+                  refundResults[refundId]?.status === "succeeded"
+                    ? total + Number(refundResults[refundId].amount || 0)
+                    : total,
+                0,
+              );
+              const refundTargetCents =
+                Number(booking.refundTargetAmount
+                  ?? refund.metadata?.refundTargetAmount
+                  ?? booking.amount)
+                * 100;
+              const updatedPaymentStatus = aggregateRefundStatus === "succeeded"
+                ? refundTargetCents >= Number(booking.amount || 0) * 100
+                  ? "Refunded"
+                  : "Partially refunded"
+                : aggregateRefundStatus === "failed"
+                  ? refundedAmountCents > 0 ? "Partially refunded" : "Paid"
+                  : "Refund pending";
+              const aggregateRefundMessage =
+                aggregateRefundStatus === "succeeded"
+                  ? `A refund of PHP ${(refundedAmountCents / 100).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${booking.tourName || "your tour"} has been successfully processed.`
+                  : aggregateRefundStatus === "failed"
+                    ? `The refund for ${booking.tourName || "your tour"} could not be processed. Please contact support.`
+                    : `Your refund for ${booking.tourName || "your tour"} is being processed.`;
+              const history = Array.isArray(booking.notificationHistory)
+                ? booking.notificationHistory
+                : [];
+              const eventAlreadyRecorded = history.some(
+                (item) => item.eventId === historyEvent.eventId,
+              );
+              transaction.update(bookingReference, {
+                refundId: refund.id,
+                refundStatus: aggregateRefundStatus,
+                paymentStatus: updatedPaymentStatus,
+                refundResults,
+                ...(allRefundsSucceeded || refundedAmountCents > 0
+                  ? {
+                      refundedAt: allRefundsSucceeded ? timestamp : booking.refundedAt || null,
+                      refundedAmount:
+                        Number(booking.cancellationRefundBaseAmount || 0)
+                        + refundedAmountCents / 100,
+                      refundNotification: {
+                        status: aggregateRefundStatus,
+                        title: aggregateRefundStatus === "succeeded"
+                          ? "Refund processed"
+                          : aggregateRefundStatus === "failed"
+                            ? "Refund failed"
+                            : "Refund processing",
+                        message: aggregateRefundMessage,
+                        updatedAt: timestamp,
+                      },
+                    }
+                  : {}),
+                ...(aggregateRefundStatus === "failed" &&
+                booking.bookingStatusBeforeCancellation
+                  ? { status: booking.bookingStatusBeforeCancellation }
+                  : {}),
+                ...(!eventAlreadyRecorded
+                  ? appendBookingNotifications(admin, {
+                      ...historyEvent,
+                      message: aggregateRefundMessage,
+                      status: aggregateRefundStatus,
+                    })
+                  : {}),
+                updatedAt: timestamp,
+              });
             });
           }
           return response.json({ received: true });
@@ -84,21 +214,31 @@ function createStripeWebhookRouter({ admin, db, stripe }) {
 
       const paymentIntent = event.data.object;
       try {
+        if (paymentIntent.metadata?.kind === "modification_balance") {
+          await applyModificationPayment({ admin, db, paymentIntent });
+          return response.json({ received: true });
+        }
         await recordPaidBooking({ admin, db, paymentIntent });
         return response.json({ received: true });
       } catch (error) {
-        if (error.code === "BOOKING_CAPACITY_EXCEEDED") {
+        if (
+          ["BOOKING_CAPACITY_EXCEEDED", "DUPLICATE_ACTIVE_BOOKING"]
+            .includes(error.code)
+        ) {
           try {
-            await refundOverCapacityPayment(stripe, paymentIntent);
+            const reason = error.code === "DUPLICATE_ACTIVE_BOOKING"
+              ? "duplicate_active_booking"
+              : "booking_capacity_exceeded";
+            await refundRejectedBookingPayment(stripe, paymentIntent, reason);
             return response.json({ received: true, refunded: true });
           } catch (refundError) {
             console.error(
-              "Unable to refund over-capacity payment:",
+              "Unable to refund rejected booking payment:",
               refundError,
             );
             return response
               .status(500)
-              .send("Unable to refund over-capacity payment.");
+              .send("Unable to refund rejected booking payment.");
           }
         }
         console.error("Unable to record paid booking:", error);

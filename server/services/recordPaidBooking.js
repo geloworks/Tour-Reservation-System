@@ -2,6 +2,10 @@ const {
   bookingReservationReference,
   recordBookingWithinCapacity,
 } = require("./bookingCapacity");
+const {
+  appendBookingNotifications,
+  createBookingNotificationEvent,
+} = require("./bookingNotificationHistory");
 
 function recordPaidBooking({ admin, db, paymentIntent }) {
   const metadata = paymentIntent.metadata || {};
@@ -9,6 +13,19 @@ function recordPaidBooking({ admin, db, paymentIntent }) {
   const adults = Number(metadata.adults || 0);
   const children = Number(metadata.children || 0);
   const amount = Number(paymentIntent.amount_received) / 100;
+  const savedRefundPercentage =
+    metadata.cancellationRefundPercentage === undefined
+    || metadata.cancellationRefundPercentage === ""
+      ? Number.NaN
+      : Number(metadata.cancellationRefundPercentage);
+  const policyRefundPercentage = {
+    flexible: 100,
+    moderate: 75,
+    strict: 50,
+  }[String(metadata.cancellationPolicy || "").trim().toLowerCase()];
+  const cancellationRefundPercentage = Number.isFinite(savedRefundPercentage)
+    ? Math.min(Math.max(savedRefundPercentage, 0), 100)
+    : policyRefundPercentage ?? 100;
 
   if (
     paymentIntent.status !== "succeeded"
@@ -67,6 +84,8 @@ function recordPaidBooking({ admin, db, paymentIntent }) {
       tourId: metadata.tourId,
       guests,
       reservationId: metadata.reservationId,
+      userId: metadata.userId,
+      departureDate: String(metadata.tourDate || "").slice(0, 10),
     });
 
     const createdAt = admin.firestore.FieldValue.serverTimestamp();
@@ -83,8 +102,7 @@ function recordPaidBooking({ admin, db, paymentIntent }) {
       ...(adults > 0 ? { adults, children } : {}),
       amount,
       cancellationPolicy: metadata.cancellationPolicy || "",
-      cancellationRefundPercentage:
-        Number(metadata.cancellationRefundPercentage) || 100,
+      cancellationRefundPercentage,
       notes: metadata.notes || "",
       status: "Pending",
       paymentStatus: "Paid",
@@ -92,6 +110,16 @@ function recordPaidBooking({ admin, db, paymentIntent }) {
       paymentIntentId: paymentIntent.id,
       paidAt: createdAt,
       createdAt,
+      ...appendBookingNotifications(
+        admin,
+        createBookingNotificationEvent(admin, {
+          eventId: `payment-${paymentIntent.id}`,
+          type: "payment",
+          title: "Payment received",
+          message: `Your payment for ${metadata.tourName || "your tour"} was successful and your booking was received.`,
+          status: "Paid",
+        }),
+      ),
     });
     transaction.create(activityReference, {
       userId: metadata.userId,

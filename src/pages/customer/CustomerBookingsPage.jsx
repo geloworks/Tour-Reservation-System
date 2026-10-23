@@ -17,8 +17,14 @@ import { recordActivity } from "../../services/firebase/activity.js";
 import { auth, db } from "../../services/firebase/firebase.js";
 import {
   recordSuccessfulPayment,
+  submitTourReview,
 } from "../../services/stripePayments.js";
 import { peso } from "../../utils/formatters.js";
+import { calculateCancellationRefund } from "../../utils/cancellationRefund.js";
+import {
+  appendBookingNotification,
+  createBookingNotificationEvent,
+} from "../../utils/bookingNotificationHistory.js";
 import { notifySuccess } from "../../utils/notifications.js";
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "");
@@ -40,11 +46,15 @@ function formatDate(value) {
 }
 
 function BookingCard({
+  id,
   booking,
   onRequestCancellation,
   isRequestingCancellation,
   onRequestModification,
   isRequestingModification,
+  onPayRemainingBalance,
+  isPayingRemainingBalance,
+  onReviewTour,
 }) {
   const status = booking.status || "Pending";
   const cancellationRequested = booking.cancellationStatus === "Requested";
@@ -54,14 +64,17 @@ function BookingCard({
     booking.paymentStatus === "Paid" &&
     !["cancelled", "declined", "completed"].includes(status.toLowerCase()) &&
     !["Requested", "Approved"].includes(booking.cancellationStatus) &&
-    modificationStatus !== "Requested";
+    modificationStatus !== "Requested" &&
+    !["Payment due", "Refund processing"].includes(
+      modificationRequest?.paymentAdjustmentStatus,
+    );
   const canRequestModification =
     booking.paymentStatus === "Paid" &&
     !["cancelled", "declined", "completed"].includes(status.toLowerCase()) &&
     !["Requested", "Approved"].includes(booking.cancellationStatus) &&
     !["Requested", "Approved"].includes(modificationStatus);
   return (
-    <article className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
+    <article id={id} className="scroll-mt-24 rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
@@ -74,7 +87,7 @@ function BookingCard({
         </div>
         <span
           className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${
-            status.toLowerCase() === "confirmed"
+            ["confirmed", "completed"].includes(status.toLowerCase())
               ? "bg-[#e4f1e5] text-[#315b47]"
               : status.toLowerCase() === "cancelled"
                 ? "bg-[#fff0ec] text-[#a24a43]"
@@ -102,6 +115,23 @@ function BookingCard({
         <p className="mt-4 rounded-xl bg-[#f7f8f3] px-4 py-3 text-sm text-[#686b64]">
           Note: {booking.notes}
         </p>
+      )}
+      {String(status).toLowerCase() === "completed" && booking.paymentStatus === "Paid" && (
+        <div className="mt-4 border-t border-[#edf0eb] pt-4">
+          {booking.reviewId ? (
+            <p className="text-sm font-medium text-[#315b47]" role="status">
+              Thank you for reviewing this tour.
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onReviewTour(booking)}
+              className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+            >
+              Rate this tour
+            </button>
+          )}
+        </div>
       )}
       {booking.paymentStatus === "Paid" && (
         <div className="mt-4 space-y-3 border-t border-[#edf0eb] pt-4">
@@ -133,10 +163,63 @@ function BookingCard({
                 Booking modification request submitted; awaiting operator review.
               </p>
             ) : modificationStatus === "Approved" ? (
-              <p className="text-sm text-[#315b47]" role="status">
-                Modification request approved. Your booking and payment have not
-                been changed automatically.
-              </p>
+              <div className="space-y-1 text-sm text-[#315b47]" role="status">
+                {modificationRequest.paymentAdjustmentStatus === "Payment due" ? (
+                  <>
+                    <p>
+                      Your modification is approved. Pay the remaining balance
+                      of {peso.format(modificationRequest.paymentDifference)} to
+                      apply the requested changes.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onPayRemainingBalance(booking)}
+                      disabled={isPayingRemainingBalance}
+                      className="mt-2 rounded-lg bg-[#315b47] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {isPayingRemainingBalance
+                        ? "Preparing payment..."
+                        : "Pay remaining balance"}
+                    </button>
+                  </>
+                ) : modificationRequest.paymentAdjustmentStatus === "Refund processing" ? (
+                  <p>Your approved change is waiting for the refund to complete.</p>
+                ) : modificationRequest.paymentAdjustmentStatus === "Refund failed" ? (
+                  <p className="text-[#a24a43]">
+                    The refund could not be processed. Your original booking
+                    details remain in place; please contact the tour operator.
+                  </p>
+                ) : modificationRequest.paymentAdjustmentStatus === "Refunded" ? (
+                  <p>
+                    Your approved change is applied and the price difference
+                    has been refunded.
+                  </p>
+                ) : modificationRequest.paymentAdjustmentStatus === "Paid" ? (
+                  <p>
+                    Your balance payment is complete and the approved changes
+                    are applied.
+                  </p>
+                ) : modificationRequest.paymentAdjustmentStatus === "No price difference" ? (
+                  <p>
+                    Modification approved and applied. There is no price
+                    difference.
+                  </p>
+                ) : (
+                  <p>Modification approved and applied to your booking.</p>
+                )}
+                {modificationRequest.revisedAmount !== undefined && (
+                  <p>
+                    Revised booking total: {peso.format(modificationRequest.revisedAmount)}.
+                  </p>
+                )}
+                {modificationRequest.appliedChanges && modificationRequest.paymentAdjustmentStatus !== "Payment due" && (
+                  <p className="text-xs text-[#718078]">
+                    Updated booking details: {formatDate(modificationRequest.appliedChanges.tourDate)} ·{" "}
+                    {modificationRequest.appliedChanges.guests}{" "}
+                    {modificationRequest.appliedChanges.guests === 1 ? "guest" : "guests"}.
+                  </p>
+                )}
+              </div>
             ) : (
               <div>
                 {modificationStatus === "Declined" && (
@@ -181,9 +264,13 @@ function CustomerBookings() {
   const [cancellationBooking, setCancellationBooking] = useState(null);
   const [cancellationError, setCancellationError] = useState("");
   const [requestingModificationId, setRequestingModificationId] = useState(null);
+  const [payingModificationId, setPayingModificationId] = useState(null);
   const [modificationBooking, setModificationBooking] = useState(null);
   const [modificationError, setModificationError] = useState("");
   const [paymentReturn, setPaymentReturn] = useState(false);
+  const [reviewBooking, setReviewBooking] = useState(null);
+  const [reviewError, setReviewError] = useState("");
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
   useEffect(() => {
     return onAuthStateChanged(auth, setUser);
@@ -195,16 +282,21 @@ function CustomerBookings() {
     const pendingPaymentIntentId = sessionStorage.getItem(
       "pendingPaymentIntentId",
     );
+    const pendingModificationPaymentIntentId = sessionStorage.getItem(
+      "pendingModificationPaymentIntentId",
+    );
     const paymentIntentClientSecret = url.get("payment_intent_client_secret");
     const isPaymentReturn =
       url.get("payment") === "success"
       || Boolean(paymentIntentClientSecret)
-      || Boolean(pendingPaymentIntentId);
+      || Boolean(pendingPaymentIntentId)
+      || Boolean(pendingModificationPaymentIntentId);
     if (!isPaymentReturn) return undefined;
 
     let cancelled = false;
     async function reconcilePaymentReturn() {
       try {
+        let paymentResult = null;
         if (paymentIntentClientSecret) {
           if (!user) {
             throw new Error("Sign in with the account used to pay to view this booking.");
@@ -217,22 +309,36 @@ function CustomerBookings() {
           if (paymentIntent?.status !== "succeeded") {
             throw new Error("Stripe has not confirmed this payment.");
           }
-          await recordSuccessfulPayment(user, paymentIntent.id);
+          paymentResult = await recordSuccessfulPayment(user, paymentIntent.id);
+        } else if (pendingModificationPaymentIntentId) {
+          if (!user) {
+            throw new Error("Sign in with the account used to pay to view this booking.");
+          }
+          paymentResult = await recordSuccessfulPayment(
+            user,
+            pendingModificationPaymentIntentId,
+          );
         } else if (pendingPaymentIntentId) {
           if (!user) {
             throw new Error("Sign in with the account used to pay to view this booking.");
           }
-          await recordSuccessfulPayment(user, pendingPaymentIntentId);
+          paymentResult = await recordSuccessfulPayment(user, pendingPaymentIntentId);
         }
 
         if (cancelled) return;
         sessionStorage.removeItem("pendingPaymentIntentId");
+        sessionStorage.removeItem("pendingModificationPaymentIntentId");
         sessionStorage.removeItem("pendingBooking");
+        sessionStorage.removeItem("pendingModificationPayment");
         navigate(location.pathname, { replace: true });
         setPaymentReturn(true);
         setPaymentReturnError("");
         setError("");
-        notifySuccess("Payment and booking confirmed successfully.");
+        notifySuccess(
+          paymentResult?.modification || url.get("type") === "modification"
+            ? "Balance payment confirmed and your booking changes are applied."
+            : "Payment and booking confirmed successfully.",
+        );
       } catch (paymentError) {
         if (cancelled) return;
         console.error("Unable to record Stripe payment return:", paymentError);
@@ -271,6 +377,12 @@ function CustomerBookings() {
     );
   }, [user]);
 
+  useEffect(() => {
+    if (!location.hash || !bookings.length) return;
+    const targetId = location.hash.slice(1);
+    document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
+  }, [bookings, location.hash]);
+
   async function requestCancellation(booking, reason) {
     const trimmedReason = reason.trim();
     if (!user || booking.userId !== user.uid || !trimmedReason) return false;
@@ -282,6 +394,12 @@ function CustomerBookings() {
         cancellationReason: trimmedReason,
         cancellationRequestedAt: serverTimestamp(),
         cancellationRequestedBy: user.uid,
+        ...appendBookingNotification(createBookingNotificationEvent({
+          type: "cancellation",
+          title: "Cancellation request submitted",
+          message: `Your cancellation request for ${booking.tourName || "your tour"} was submitted and is awaiting admin review.`,
+          status: "Requested",
+        })),
         updatedAt: serverTimestamp(),
       });
       void recordActivity(
@@ -305,14 +423,23 @@ function CustomerBookings() {
     }
   }
 
-  async function requestModification(booking, message) {
-    const trimmedMessage = message.trim();
+  async function requestModification(booking, changes) {
     if (
       !user
       || booking.userId !== user.uid
       || booking.paymentStatus !== "Paid"
-      || !trimmedMessage
-      || trimmedMessage.length > 1000
+      || !Number.isInteger(changes.guests)
+      || changes.guests < 1
+      || changes.guests > 20
+      || (changes.adults !== undefined
+        && (
+          !Number.isInteger(changes.adults)
+          || changes.adults < 1
+          || !Number.isInteger(changes.children)
+          || changes.children < 0
+          || changes.adults + changes.children !== changes.guests
+        ))
+      || !changes.tourDate
       || ["cancelled", "declined", "completed"].includes(
         String(booking.status || "").toLowerCase(),
       )
@@ -326,11 +453,25 @@ function CustomerBookings() {
     try {
       await updateDoc(doc(db, "bookings", booking.id), {
         modificationRequest: {
+          requestId: crypto.randomUUID(),
           status: "Requested",
-          message: trimmedMessage,
+          changes: {
+            tourDate: changes.tourDate,
+            guests: changes.guests,
+            ...(changes.adults !== undefined
+              ? { adults: changes.adults, children: changes.children }
+              : {}),
+            notes: changes.notes,
+          },
           requestedAt: serverTimestamp(),
           requestedBy: user.uid,
         },
+        ...appendBookingNotification(createBookingNotificationEvent({
+          type: "modification",
+          title: "Booking modification requested",
+          message: `Your modification request for ${booking.tourName || "your tour"} was submitted and is awaiting operator review.`,
+          status: "Requested",
+        })),
         updatedAt: serverTimestamp(),
       });
       void recordActivity(
@@ -351,6 +492,46 @@ function CustomerBookings() {
       return false;
     } finally {
       setRequestingModificationId(null);
+    }
+  }
+
+  function payRemainingModificationBalance(booking) {
+    try {
+      setPayingModificationId(booking.id);
+      setPaymentReturnError("");
+      sessionStorage.setItem(
+        "pendingModificationPayment",
+        JSON.stringify({
+          bookingId: booking.id,
+          tourName: booking.tourName || "your tour",
+          place: booking.place || "Trip package",
+        }),
+      );
+      navigate("/payment?modification=1");
+    } catch (error) {
+      console.error("Unable to start modification balance payment:", error);
+      setPaymentReturnError(
+        "Unable to start the remaining balance payment. Please try again.",
+      );
+      setPayingModificationId(null);
+    }
+  }
+
+  async function submitReview(rating, comment) {
+    if (!user || !reviewBooking || reviewBooking.userId !== user.uid) return false;
+    setIsSubmittingReview(true);
+    setReviewError("");
+    try {
+      await submitTourReview(user, reviewBooking.id, rating, comment);
+      setReviewBooking(null);
+      notifySuccess("Your review and rating have been submitted. Thank you!");
+      return true;
+    } catch (requestError) {
+      console.error("Unable to submit tour review:", requestError);
+      setReviewError(requestError.message || "Unable to submit your review.");
+      return false;
+    } finally {
+      setIsSubmittingReview(false);
     }
   }
 
@@ -448,6 +629,7 @@ function CustomerBookings() {
                   {upcoming.map((booking) => (
                   <BookingCard
                     key={booking.id}
+                    id={`booking-${booking.id}`}
                     booking={booking}
                     onRequestCancellation={(selectedBooking) => {
                       setCancellationError("");
@@ -459,6 +641,12 @@ function CustomerBookings() {
                       setModificationBooking(selectedBooking);
                     }}
                     isRequestingModification={requestingModificationId === booking.id}
+                    onPayRemainingBalance={payRemainingModificationBalance}
+                    isPayingRemainingBalance={payingModificationId === booking.id}
+                    onReviewTour={(selectedBooking) => {
+                      setReviewError("");
+                      setReviewBooking(selectedBooking);
+                    }}
                   />
                   ))}
                 </div>
@@ -476,6 +664,7 @@ function CustomerBookings() {
                   {history.map((booking) => (
                   <BookingCard
                     key={booking.id}
+                    id={`booking-${booking.id}`}
                     booking={booking}
                     onRequestCancellation={(selectedBooking) => {
                       setCancellationError("");
@@ -487,6 +676,12 @@ function CustomerBookings() {
                       setModificationBooking(selectedBooking);
                     }}
                     isRequestingModification={requestingModificationId === booking.id}
+                    onPayRemainingBalance={payRemainingModificationBalance}
+                    isPayingRemainingBalance={payingModificationId === booking.id}
+                    onReviewTour={(selectedBooking) => {
+                      setReviewError("");
+                      setReviewBooking(selectedBooking);
+                    }}
                   />
                   ))}
                 </div>
@@ -518,9 +713,20 @@ function CustomerBookings() {
           onCancel={() => {
             if (!requestingModificationId) setModificationBooking(null);
           }}
-          onSubmit={(message) =>
-            requestModification(modificationBooking, message)
+          onSubmit={(changes) =>
+            requestModification(modificationBooking, changes)
           }
+        />
+      )}
+      {reviewBooking && (
+        <TourReviewModal
+          booking={reviewBooking}
+          error={reviewError}
+          isSubmitting={isSubmittingReview}
+          onCancel={() => {
+            if (!isSubmittingReview) setReviewBooking(null);
+          }}
+          onSubmit={submitReview}
         />
       )}
       <Footer />
@@ -535,13 +741,37 @@ function ModificationRequestModal({
   onCancel,
   onSubmit,
 }) {
-  const [message, setMessage] = useState("");
+  const usesAgePricing = Number.isInteger(Number(booking.adults))
+    && Number(booking.adults) > 0;
+  const [tourDate, setTourDate] = useState(
+    String(booking.tourDate || "").slice(0, 10),
+  );
+  const [adults, setAdults] = useState(
+    String(usesAgePricing ? booking.adults : booking.guests || 1),
+  );
+  const [children, setChildren] = useState(
+    String(usesAgePricing ? booking.children || 0 : 0),
+  );
+  const [notes, setNotes] = useState(booking.notes || "");
+  const guestCount = Number(adults) + (usesAgePricing ? Number(children) : 0);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const trimmedMessage = message.trim();
-    if (!trimmedMessage) return;
-    await onSubmit(trimmedMessage);
+    if (
+      !tourDate
+      || !Number.isInteger(guestCount)
+      || guestCount < 1
+      || guestCount > 20
+    ) return;
+    await onSubmit({
+      tourDate,
+      guests: guestCount,
+      ...(usesAgePricing
+        ? { adults: Number(adults), children: Number(children) }
+        : {}),
+      notes: notes.trim(),
+    });
   }
 
   return (
@@ -555,35 +785,96 @@ function ModificationRequestModal({
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#71866f]">
           Booking modification
         </p>
-        <h2 id="modification-request-title" className="mt-2 font-serif text-2xl">
-          What would you like to change?
+        <h2 id="modification-request-title" className="mt-2 font-serif text-3xl">
+          Update your trip
         </h2>
         <p className="mt-2 text-sm leading-6 text-[#686b64]">
-          Describe your requested change for{" "}
-          <strong>{booking.tourName || "this trip"}</strong>. The tour operator
-          will review it. Approval does not automatically change your booking or
-          payment.
+          Choose the booking details you want to change for{" "}
+          <strong>{booking.tourName || "this trip"}</strong>. The operator will
+          review your request before applying it.
         </p>
-        <form onSubmit={handleSubmit} className="mt-5">
-          <label
-            htmlFor="modification-request-message"
-            className="text-xs font-semibold text-[#59675e]"
-          >
-            Requested change
-          </label>
-          <textarea
-            id="modification-request-message"
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            maxLength={1000}
-            required
-            rows={5}
-            placeholder="Please describe the change you are requesting..."
-            className="mt-2 w-full resize-y rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
-          />
-          <p className="mt-1 text-right text-xs text-[#879289]">
-            {message.length}/1000
+        <div className="mt-5 rounded-xl bg-[#edf5ee] px-4 py-3 text-sm text-[#315b47]">
+          <p className="font-semibold">Current booking</p>
+          <p className="mt-1">
+            {formatDate(booking.tourDate)} · {booking.guests || 1}{" "}
+            {(booking.guests || 1) === 1 ? "guest" : "guests"} ·{" "}
+            {peso.format(Number(booking.amount || 0))} paid
           </p>
+          <p className="mt-2 text-xs leading-5">
+            If the approved changes increase the price, you can pay the
+            difference securely here. If the price decreases, the difference
+            will be refunded to your original payment method.
+          </p>
+        </div>
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <label
+            className="block text-xs font-semibold text-[#59675e]"
+          >
+            Requested departure date
+            <input
+              type="date"
+              value={tourDate}
+              min={today}
+              onChange={(event) => setTourDate(event.target.value)}
+              required
+              className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+            />
+          </label>
+          {usesAgePricing ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-[#59675e]">
+                Adults
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  step="1"
+                  value={adults}
+                  onChange={(event) => setAdults(event.target.value)}
+                  required
+                  className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#59675e]">
+                Children
+                <input
+                  type="number"
+                  min="0"
+                  max="19"
+                  step="1"
+                  value={children}
+                  onChange={(event) => setChildren(event.target.value)}
+                  required
+                  className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+                />
+              </label>
+            </div>
+          ) : (
+            <label className="block text-xs font-semibold text-[#59675e]">
+              Number of guests
+              <input
+                type="number"
+                min="1"
+                max="20"
+                step="1"
+                value={adults}
+                onChange={(event) => setAdults(event.target.value)}
+                required
+                className="mt-2 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+              />
+            </label>
+          )}
+          <label className="block text-xs font-semibold text-[#59675e]">
+            Booking notes / special requests
+            <textarea
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              maxLength={1000}
+              rows={3}
+              placeholder="Anything the tour operator should know?"
+              className="mt-2 w-full resize-y rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c]"
+            />
+          </label>
           {error && (
             <p role="alert" className="mt-3 text-sm text-[#a13e2b]">
               {error}
@@ -600,10 +891,111 @@ function ModificationRequestModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !message.trim()}
+              disabled={
+                isSubmitting
+                || !tourDate
+                || !Number.isInteger(guestCount)
+                || guestCount < 1
+                || guestCount > 20
+              }
               className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? "Submitting..." : "Submit request"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function TourReviewModal({
+  booking,
+  error,
+  isSubmitting,
+  onCancel,
+  onSubmit,
+}) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState("");
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (rating < 1 || rating > 5) return;
+    await onSubmit(rating, comment.trim());
+  }
+
+  return (
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tour-review-title"
+        className="w-full max-w-lg rounded-3xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#71866f]">
+          Share your experience
+        </p>
+        <h2 id="tour-review-title" className="mt-2 font-serif text-2xl">
+          Rate {booking.tourName || "your tour"}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-[#686b64]">
+          Your trip is complete. Your review can help other travelers decide whether this tour is right for them.
+        </p>
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <fieldset>
+            <legend className="text-xs font-semibold text-[#59675e]">
+              Your rating
+            </legend>
+            <div className="mt-2 flex gap-2" role="group" aria-label="Choose a rating from one to five stars">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setRating(value)}
+                  aria-label={`${value} ${value === 1 ? "star" : "stars"}`}
+                  aria-pressed={rating === value}
+                  className={`text-3xl ${value <= rating ? "text-[#a87526]" : "text-[#d8d9cf]"}`}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="block text-xs font-semibold text-[#59675e]">
+            Review (optional)
+            <textarea
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
+              maxLength={1000}
+              rows={4}
+              placeholder="What did you enjoy about the tour?"
+              className="mt-2 w-full resize-y rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm font-normal outline-none focus:border-[#66816c]"
+            />
+            <span className="mt-1 block text-right text-xs font-normal text-[#879289]">
+              {comment.length}/1000
+            </span>
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-[#a13e2b]">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSubmitting}
+              className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || rating < 1}
+              className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSubmitting ? "Submitting..." : "Submit review"}
             </button>
           </div>
         </form>
@@ -620,6 +1012,7 @@ function CancellationReasonModal({
   onSubmit,
 }) {
   const [reason, setReason] = useState("");
+  const refund = calculateCancellationRefund(booking);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -645,8 +1038,17 @@ function CancellationReasonModal({
         <p className="mt-2 text-sm leading-6 text-[#686b64]">
           Tell us why you need to cancel{" "}
           <strong>{booking.tourName || "this trip"}</strong>. The admin team will
-          review your reason with the request.
+          review your request before processing the refund.
         </p>
+        <div className="mt-4 rounded-xl bg-[#edf5ee] px-4 py-3 text-sm text-[#315b47]">
+          <p className="font-semibold">
+            Cancellation policy: {booking.cancellationPolicy || "Standard"} · {refund.percentage}% refund
+          </p>
+          <p className="mt-1">
+            Estimated refund: {peso.format(refund.amount)} of {peso.format(Number(booking.amount || 0))}.
+            The refund is processed after admin approval.
+          </p>
+        </div>
         <form onSubmit={handleSubmit} className="mt-5">
           <label
             htmlFor="cancellation-reason"

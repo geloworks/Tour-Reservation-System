@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
 import Footer from "../../components/customer/Footer.jsx";
@@ -7,7 +7,16 @@ import Navbar from "../../components/customer/Navbar.jsx";
 import { stripeServerUrl } from "../../services/stripePayments.js";
 import { peso } from "../../utils/formatters.js";
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "");
+const stripePromise = loadStripe(
+  import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "",
+  {
+    developerTools: {
+      assistant: {
+        enabled: false,
+      },
+    },
+  },
+);
 
 async function confirmPaidBooking(user, paymentIntentId) {
   const idToken = await user.getIdToken();
@@ -33,14 +42,26 @@ async function confirmPaidBooking(user, paymentIntentId) {
   }
 }
 
-function EmbeddedPaymentForm({ user, draft, setError }) {
+function EmbeddedPaymentForm({
+  user,
+  tourName,
+  isModificationPayment,
+  setError,
+}) {
   const navigate = useNavigate();
   const stripe = useStripe();
   const elements = useElements();
   const [isProcessing, setIsProcessing] = useState(false);
+  const paymentIntentStorageKey = isModificationPayment
+    ? "pendingModificationPaymentIntentId"
+    : "pendingPaymentIntentId";
   const [paymentIntentIdToRecord, setPaymentIntentIdToRecord] = useState(
-    () => sessionStorage.getItem("pendingPaymentIntentId") || "",
+    () => sessionStorage.getItem(paymentIntentStorageKey) || "",
   );
+  const paymentSucceeded = Boolean(paymentIntentIdToRecord);
+  const successUrl = isModificationPayment
+    ? "/bookings?payment=success&type=modification"
+    : "/bookings?payment=success";
 
   async function retryBookingRecording() {
     if (!paymentIntentIdToRecord) return;
@@ -48,9 +69,11 @@ function EmbeddedPaymentForm({ user, draft, setError }) {
     setError("");
     try {
       await confirmPaidBooking(user, paymentIntentIdToRecord);
-      sessionStorage.removeItem("pendingPaymentIntentId");
-      sessionStorage.removeItem("pendingBooking");
-      navigate("/bookings?payment=success");
+      sessionStorage.removeItem(paymentIntentStorageKey);
+      sessionStorage.removeItem(
+        isModificationPayment ? "pendingModificationPayment" : "pendingBooking",
+      );
+      navigate(successUrl);
     } catch (recordError) {
       console.error("Unable to retry paid booking confirmation:", recordError);
       setError(recordError.message || "We could not record your booking yet.");
@@ -68,7 +91,7 @@ function EmbeddedPaymentForm({ user, draft, setError }) {
       const result = await stripe.confirmPayment({
         elements,
         confirmParams: {
-          return_url: `${window.location.origin}/bookings?payment=success`,
+          return_url: `${window.location.origin}${successUrl}`,
         },
         redirect: "if_required",
       });
@@ -76,12 +99,15 @@ function EmbeddedPaymentForm({ user, draft, setError }) {
         throw new Error(result.error.message || "Payment was not completed.");
       }
       if (result.paymentIntent?.status === "succeeded") {
-        sessionStorage.setItem("pendingPaymentIntentId", result.paymentIntent.id);
+        sessionStorage.setItem(paymentIntentStorageKey, result.paymentIntent.id);
         setPaymentIntentIdToRecord(result.paymentIntent.id);
+        setError("");
         await confirmPaidBooking(user, result.paymentIntent.id);
-        sessionStorage.removeItem("pendingPaymentIntentId");
-        sessionStorage.removeItem("pendingBooking");
-        navigate("/bookings?payment=success");
+        sessionStorage.removeItem(paymentIntentStorageKey);
+        sessionStorage.removeItem(
+          isModificationPayment ? "pendingModificationPayment" : "pendingBooking",
+        );
+        navigate(successUrl);
         return;
       }
       setError("Payment is processing. Your booking will appear after confirmation.");
@@ -95,17 +121,36 @@ function EmbeddedPaymentForm({ user, draft, setError }) {
 
   return (
     <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-      <PaymentElement />
-      <button
-        type="submit"
-        disabled={!stripe || !elements || !user || isProcessing || Boolean(paymentIntentIdToRecord)}
-        className="w-full rounded-full bg-[#315b47] px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {isProcessing ? "Processing payment..." : "Pay securely with Stripe"}
-      </button>
-      <p className="text-xs text-[#7a7b75]">
-        You are paying for {draft.tourName}.
-      </p>
+      {paymentSucceeded ? (
+        <div
+          className="rounded-xl bg-[#e8f2e8] px-4 py-3 text-sm text-[#315b47]"
+          role="status"
+        >
+          <p className="font-semibold">Payment received</p>
+          <p className="mt-1">
+            Your payment is complete. We are saving your booking; you do not
+            need to submit payment again.
+          </p>
+        </div>
+      ) : (
+        <>
+          <PaymentElement />
+          <button
+            type="submit"
+            disabled={!stripe || !elements || !user || isProcessing}
+            className="w-full rounded-full bg-[#315b47] px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isProcessing
+              ? "Processing payment..."
+              : isModificationPayment
+                ? "Pay remaining balance"
+                : "Pay securely with Stripe"}
+          </button>
+          <p className="text-xs text-[#7a7b75]">
+            You are paying for {tourName}.
+          </p>
+        </>
+      )}
       {paymentIntentIdToRecord && (
         <button
           type="button"
@@ -113,7 +158,7 @@ function EmbeddedPaymentForm({ user, draft, setError }) {
           disabled={isProcessing}
           className="w-full rounded-full border border-[#315b47] px-5 py-3 text-sm font-semibold text-[#315b47] disabled:opacity-50"
         >
-          {isProcessing ? "Recording booking..." : "Retry booking confirmation"}
+          {isProcessing ? "Recording payment..." : "Retry payment confirmation"}
         </button>
       )}
     </form>
@@ -121,12 +166,34 @@ function EmbeddedPaymentForm({ user, draft, setError }) {
 }
 
 function Payment({ user }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [draft, setDraft] = useState(null);
+  const [modificationPayment, setModificationPayment] = useState(null);
   const [error, setError] = useState("");
   const [paymentSetup, setPaymentSetup] = useState(null);
 
   useEffect(() => {
     try {
+      const isModificationPayment =
+        new URLSearchParams(location.search).get("modification") === "1";
+      if (isModificationPayment) {
+        const storedPayment = sessionStorage.getItem("pendingModificationPayment");
+        if (!storedPayment) {
+          setModificationPayment(null);
+          setDraft(null);
+          setError("No approved modification balance was found.");
+          return;
+        }
+        const parsedPayment = JSON.parse(storedPayment);
+        if (!parsedPayment.bookingId) {
+          throw new Error("The modification payment details are incomplete.");
+        }
+        setModificationPayment(parsedPayment);
+        setDraft(null);
+        return;
+      }
+      setModificationPayment(null);
       const storedDraft = sessionStorage.getItem("pendingBooking");
       if (!storedDraft) {
         setDraft(null);
@@ -142,10 +209,10 @@ function Payment({ user }) {
       console.error("Unable to load payment draft:", draftError);
       setError("We could not load your booking details.");
     }
-  }, []);
+  }, [location.search]);
 
   useEffect(() => {
-    if (!draft || !user) return;
+    if ((!draft && !modificationPayment) || !user) return;
     let cancelled = false;
     async function createPaymentIntent() {
       try {
@@ -155,25 +222,27 @@ function Payment({ user }) {
         setError("");
         const idToken = await user.getIdToken();
         let response;
+        const isModificationPayment = Boolean(modificationPayment);
         try {
-          response = await fetch(
-          `${stripeServerUrl}/api/create-payment-intent`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              tourId: draft.tourId,
-              guests: draft.guests,
-              adults: draft.adults || 0,
-              children: draft.children || 0,
-              notes: draft.notes || "",
-              draftId: draft.draftId,
-            }),
-          },
-          );
+          response = await fetch(isModificationPayment
+            ? `${stripeServerUrl}/api/customer/bookings/${encodeURIComponent(modificationPayment.bookingId)}/modification-payment-intent`
+            : `${stripeServerUrl}/api/create-payment-intent`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${idToken}`,
+                "Content-Type": "application/json",
+              },
+              body: isModificationPayment
+                ? JSON.stringify({})
+                : JSON.stringify({
+                    tourId: draft.tourId,
+                    guests: draft.guests,
+                    adults: draft.adults || 0,
+                    children: draft.children || 0,
+                    notes: draft.notes || "",
+                    draftId: draft.draftId,
+                  }),
+            });
         } catch (networkError) {
           throw new Error(
             `Unable to reach the payment server at ${stripeServerUrl}. Check that the Express server is running and VITE_STRIPE_SERVER_URL points to it.`,
@@ -181,13 +250,24 @@ function Payment({ user }) {
           );
         }
         const data = await response.json();
-        if (!response.ok || !data?.clientSecret) {
+        if (!response.ok) {
+          throw new Error(data?.error || "Unable to prepare payment.");
+        }
+        if (data.confirmed && !cancelled) {
+          sessionStorage.removeItem("pendingModificationPayment");
+          navigate("/bookings?payment=success&type=modification");
+          return;
+        }
+        if (!data?.clientSecret) {
           throw new Error(data?.error || "Unable to prepare payment.");
         }
         if (!cancelled) {
           setPaymentSetup({
-            draftId: draft.draftId,
+            key: isModificationPayment
+              ? `modification:${modificationPayment.bookingId}`
+              : `booking:${draft.draftId}`,
             clientSecret: data.clientSecret,
+            amount: Number(data.amount || draft?.amount || 0),
           });
         }
       } catch (paymentError) {
@@ -199,9 +279,17 @@ function Payment({ user }) {
     return () => {
       cancelled = true;
     };
-  }, [draft, user]);
+  }, [draft, modificationPayment, user, navigate]);
 
-  const total = Number(draft?.amount || 0);
+  const isModificationPayment = Boolean(modificationPayment);
+  const paymentKey = modificationPayment
+    ? `modification:${modificationPayment.bookingId}`
+    : draft ? `booking:${draft.draftId}` : "";
+  const hasPaymentDetails = Boolean(draft || modificationPayment);
+  const total = paymentSetup?.key === paymentKey
+    ? Number(paymentSetup.amount || 0)
+    : Number(draft?.amount || 0);
+  const tourName = modificationPayment?.tourName || draft?.tourName || "Your selected trip";
 
   return (
     <div className="min-h-screen bg-[#f6f8f5] text-[#20231f]">
@@ -219,25 +307,28 @@ function Payment({ user }) {
               Complete your payment
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-[#7a7b75]">
-              Your booking will only be submitted after Stripe confirms a successful payment.
+              {isModificationPayment
+                ? "Your approved booking changes will be applied after Stripe confirms the balance payment."
+                : "Your booking will only be submitted after Stripe confirms a successful payment."}
             </p>
             {!user && (
               <div className="mt-6 rounded-xl bg-[#fff0ec] px-4 py-3 text-sm text-[#a13e2b]">
                 Please sign in before continuing with payment.
               </div>
             )}
-            {!draft && (
+            {!hasPaymentDetails && (
               <div className="mt-6 rounded-xl bg-[#f7f8f3] px-4 py-3 text-sm text-[#686b64]">
-                No pending booking was found. Return to the trips page and choose a package.
+                No pending payment was found. Return to your bookings or trips page to continue.
               </div>
             )}
-            {draft && paymentSetup?.draftId !== draft.draftId && !error && user && (
+            {hasPaymentDetails && paymentSetup?.key !== paymentKey && !error && user && (
               <p className="mt-8 text-sm text-[#7a7b75]">
                 Preparing your secure payment form...
               </p>
             )}
-            {draft && paymentSetup?.draftId === draft.draftId && (
+            {hasPaymentDetails && paymentSetup?.key === paymentKey && (
               <Elements
+                key={paymentKey}
                 stripe={stripePromise}
                 options={{
                   clientSecret: paymentSetup.clientSecret,
@@ -246,7 +337,8 @@ function Payment({ user }) {
               >
                 <EmbeddedPaymentForm
                   user={user}
-                  draft={draft}
+                  tourName={tourName}
+                  isModificationPayment={isModificationPayment}
                   setError={setError}
                 />
               </Elements>
@@ -255,12 +347,16 @@ function Payment({ user }) {
           </section>
           <aside className="h-fit rounded-3xl bg-[#315b47] p-6 text-white shadow-lg sm:p-7">
             <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#cfe0cf]">Order summary</p>
-            <h2 className="mt-3 font-serif text-2xl">{draft?.tourName || "Your selected trip"}</h2>
-            <p className="mt-1 text-sm text-[#dce9dc]">{draft?.place || "Trip package"}</p>
+            <h2 className="mt-3 font-serif text-2xl">{tourName}</h2>
+            <p className="mt-1 text-sm text-[#dce9dc]">{modificationPayment?.place || draft?.place || "Trip package"}</p>
             <div className="mt-6 space-y-3 border-t border-white/20 pt-5 text-sm text-[#dce9dc]">
-              <div className="flex justify-between gap-4"><span>Guests</span><span>{draft?.guests || "—"}</span></div>
-              <div className="flex justify-between gap-4"><span>Price per guest</span><span>{peso.format(total / (draft?.guests || 1))}</span></div>
-              <div className="flex justify-between gap-4 border-t border-white/20 pt-4 text-base font-semibold text-white"><span>Total</span><span>{peso.format(total)}</span></div>
+              {!isModificationPayment && (
+                <>
+                  <div className="flex justify-between gap-4"><span>Guests</span><span>{draft?.guests || "—"}</span></div>
+                  <div className="flex justify-between gap-4"><span>Price per guest</span><span>{peso.format(total / (draft?.guests || 1))}</span></div>
+                </>
+              )}
+              <div className="flex justify-between gap-4 border-t border-white/20 pt-4 text-base font-semibold text-white"><span>{isModificationPayment ? "Remaining balance" : "Total"}</span><span>{peso.format(total)}</span></div>
             </div>
           </aside>
         </div>

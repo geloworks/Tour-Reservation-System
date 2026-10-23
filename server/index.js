@@ -13,6 +13,7 @@ const createStripeWebhookRouter = require("./routes/stripeWebhook");
 const createOperatorApplicationsRouter = require("./routes/operatorApplications");
 const createOperatorToursRouter = require("./routes/operatorTours");
 const createAdminOperationsRouter = require("./routes/adminOperations");
+const createBookingModificationsRouter = require("./routes/bookingModifications");
 
 const app = express();
 const port = process.env.PORT || 4242;
@@ -40,6 +41,14 @@ app.use(createStripeWebhookRouter({ admin, db, stripe }));
 app.use(express.json());
 app.use(
   createPaymentRouter({
+    admin,
+    db,
+    stripe,
+    verifyFirebaseUser: verifyFirebaseUser(admin),
+  }),
+);
+app.use(
+  createBookingModificationsRouter({
     admin,
     db,
     stripe,

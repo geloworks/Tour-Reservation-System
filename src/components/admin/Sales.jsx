@@ -70,21 +70,25 @@ export function Sales({
   }, [period, selectedDate]);
 
   const sales = useMemo(() => {
-    const periodBuckets = buckets.map((bucket) => ({ ...bucket }));
-    let total = 0;
-    bookings
+    const transactions = bookings
       .filter(
         (booking) => String(booking.status || "").toLowerCase() === "confirmed",
       )
-      .forEach((booking) => {
-        const bookingDate = getBookingDate(booking);
-        if (!bookingDate || bookingDate < start || bookingDate >= end) return;
-        const amount = Number(booking.amount || 0);
-        total += amount;
-        const bucket = periodBuckets.find((item) => item.matches(bookingDate));
-        if (bucket) bucket.value += amount;
-      });
-    return { total, buckets: periodBuckets };
+      .map((booking) => ({ booking, bookingDate: getBookingDate(booking) }))
+      .filter(
+        ({ bookingDate }) =>
+          bookingDate && bookingDate >= start && bookingDate < end,
+      )
+      .sort((first, second) => second.bookingDate - first.bookingDate);
+    const periodBuckets = buckets.map((bucket) => ({ ...bucket }));
+    let total = 0;
+    transactions.forEach(({ booking, bookingDate }) => {
+      const amount = Number(booking.amount || 0);
+      total += amount;
+      const bucket = periodBuckets.find((item) => item.matches(bookingDate));
+      if (bucket) bucket.value += amount;
+    });
+    return { total, buckets: periodBuckets, transactions };
   }, [bookings, buckets, start, end]);
 
   const max = Math.max(...sales.buckets.map((item) => item.value), 1);
@@ -161,6 +165,66 @@ export function Sales({
             </span>
           </div>
         ))}
+      </div>
+      <div className="mt-8">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-base font-bold">Sales history</h3>
+          <p className="text-xs text-[#7a8780]">
+            {sales.transactions.length} confirmed{" "}
+            {sales.transactions.length === 1 ? "booking" : "bookings"} · amounts
+            shown here make up the {periodLabel.toLowerCase()} total
+          </p>
+        </div>
+        {sales.transactions.length ? (
+          <div className="overflow-x-auto rounded-xl border border-[#e3e9e3]">
+            <table className="w-full min-w-180 text-left text-sm">
+              <thead className="bg-[#f7f9f6] text-[10px] uppercase tracking-wider text-[#879289]">
+                <tr>
+                  <th className="px-4 py-3">Booking date</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Tour</th>
+                  <th className="px-4 py-3">Departure</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.transactions.map(({ booking, bookingDate }) => (
+                  <tr
+                    key={booking.id}
+                    className="border-t border-[#edf0eb] last:border-0"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {bookingDate.toLocaleDateString("en-PH")}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="font-medium">
+                        {booking.customerName || "Customer"}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#7a8780]">
+                        {booking.customerEmail || "No email"}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {booking.tourName || booking.packageName || booking.tourId || "Tour"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {booking.tourDate || "—"}
+                    </td>
+                    <td className="px-4 py-3">{booking.status || "Confirmed"}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">
+                      {peso.format(Number(booking.amount || 0))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-[#dfe7df] px-4 py-8 text-center text-sm text-[#7a8780]">
+            No confirmed sales for this period.
+          </p>
+        )}
       </div>
     </section>
   );

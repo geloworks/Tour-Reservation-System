@@ -1,11 +1,15 @@
 import { ScheduleOversight } from "../../components/admin/AdminContent.jsx";
 
-function AdminScheduleOversightPage({ packages, bookings, onSetStatus }) {
+function AdminScheduleOversightPage({
+  packages,
+  bookings,
+  onReviewDepartureChange,
+}) {
   return (
     <ScheduleOversight
       packages={packages}
       bookings={bookings}
-      onSetStatus={onSetStatus}
+      onReviewDepartureChange={onReviewDepartureChange}
     />
   );
 }

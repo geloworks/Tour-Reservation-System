@@ -2,7 +2,30 @@ import Icon from "../common/Icon.jsx";
 import { peso } from "../../utils/formatters.js";
 import { getPackageStartingPrice } from "../../utils/packagePricing.js";
 
-function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
+function TourCard({
+  tour,
+  isSaved,
+  isOwnedByCurrentUser,
+  onToggleSaved,
+  onBook,
+  onViewDetails,
+  bookingStatus = "",
+  isCheckingBookings = false,
+}) {
+  const bookingLabel = bookingStatus === "confirmed"
+    ? "Already Booked"
+    : bookingStatus === "pending"
+      ? "Pending Booking"
+      : isCheckingBookings
+        ? "Checking booking..."
+        : tour.date
+          ? "Book this trip"
+          : "Departure date to be announced";
+  const bookingDisabled = !tour.date
+    || isOwnedByCurrentUser
+    || Boolean(bookingStatus)
+    || isCheckingBookings;
+
   return (
     <article className="group min-w-0">
       <div className="relative overflow-hidden rounded-[5px] bg-[#eeece5]">
@@ -92,11 +115,23 @@ function TourCard({ tour, isSaved, onToggleSaved, onBook, onViewDetails }) {
       <button
         type="button"
         onClick={() => onBook(tour)}
-        disabled={!tour.date}
-        title={!tour.date ? "The operator has not scheduled a departure yet." : undefined}
+        disabled={bookingDisabled}
+        title={
+          isOwnedByCurrentUser
+            ? "You cannot book a package you manage."
+            : bookingStatus === "confirmed"
+              ? "Your booking for this departure is confirmed."
+              : bookingStatus === "pending"
+                ? "Your booking request for this departure is pending."
+                : isCheckingBookings
+                  ? "Checking whether you already have a booking."
+            : !tour.date
+              ? "The operator has not scheduled a departure yet."
+              : undefined
+        }
         className="mt-2 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {tour.date ? "Book this trip" : "Departure date to be announced"}
+        {isOwnedByCurrentUser ? "Your tour package" : bookingLabel}
       </button>
     </article>
   );

@@ -6,9 +6,12 @@ function TourList({
   tours,
   isLoading,
   savedTours,
+  isOwnedByCurrentUser,
   onToggleSaved,
   onBook,
   onViewDetails,
+  getBookingStatus,
+  isCheckingBookings,
 }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -66,9 +69,12 @@ function TourList({
               key={tour.id}
               tour={tour}
               isSaved={savedTours.includes(tour.id)}
+              isOwnedByCurrentUser={isOwnedByCurrentUser(tour)}
               onToggleSaved={onToggleSaved}
               onBook={onBook}
               onViewDetails={onViewDetails}
+              bookingStatus={getBookingStatus?.(tour) || ""}
+              isCheckingBookings={isCheckingBookings}
             />
           ))}
         </div>

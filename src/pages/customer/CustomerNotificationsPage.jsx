@@ -10,52 +10,16 @@ import { Link } from "react-router-dom";
 import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
+import { getBookingNotificationHistory } from "../../utils/bookingNotificationHistory.js";
 
-function notificationDate(booking) {
-  const value =
-    booking.departureNotification?.updatedAt
-    || booking.updatedAt
-    || booking.paidAt
-    || booking.createdAt
-    || 0;
-  const date = value?.toDate?.() || new Date(value);
-  return Number.isNaN(date.getTime()) ? new Date(0) : date;
-}
-
-function notificationForBooking(booking) {
-  if (booking.departureNotification?.title && booking.departureNotification?.message) {
-    return booking.departureNotification;
-  }
-  const status = String(booking.status || "Pending").toLowerCase();
-  const tourName = booking.tourName || "your tour";
-  const messages = {
-    pending: {
-      title: "Booking received",
-      message: `Your reservation for ${tourName} is awaiting confirmation.`,
-    },
-    confirmed: {
-      title: "Booking confirmed",
-      message: `Your reservation for ${tourName} has been confirmed.`,
-    },
-    declined: {
-      title: "Booking update",
-      message: `Your reservation for ${tourName} was declined. Please contact us if you need help.`,
-    },
-    cancelled: {
-      title: "Booking cancelled",
-      message: `Your reservation for ${tourName} has been cancelled.`,
-    },
-    completed: {
-      title: "Trip completed",
-      message: `Your booking for ${tourName} is marked as completed.`,
-    },
-  };
-
-  return messages[status] || {
-    title: "Booking update",
-    message: `Your reservation for ${tourName} is now ${booking.status}.`,
-  };
-}
+const EVENT_TYPE_LABELS = {
+  payment: "Payment",
+  booking: "Booking",
+  modification: "Modification",
+  cancellation: "Cancellation",
+  refund: "Refund",
+  departure: "Departure",
+};
 
 function formatDate(value) {
   if (Number.isNaN(value.getTime())) return "Date unavailable";
@@ -85,8 +49,7 @@ function CustomerNotifications() {
       (snapshot) => {
         setBookings(
           snapshot.docs
-            .map((item) => ({ id: item.id, ...item.data() }))
-            .sort((first, second) => notificationDate(second) - notificationDate(first)),
+            .map((item) => ({ id: item.id, ...item.data() })),
         );
         setError("");
         setLoadedUserId(user.uid);
@@ -99,6 +62,17 @@ function CustomerNotifications() {
     );
   }, [user]);
 
+  const notifications = bookings
+    .flatMap((booking) =>
+      getBookingNotificationHistory(booking).map((event) => ({
+        ...event,
+        bookingId: booking.id,
+        bookingName: booking.tourName || "Tour booking",
+        place: booking.place || "Reservation update",
+      })),
+    )
+    .sort((first, second) => second.createdAt - first.createdAt);
+
   return (
     <div className="min-h-screen bg-[#fcfaf6] text-[#20231f]">
       <Navbar />
@@ -110,7 +84,7 @@ function CustomerNotifications() {
           Notifications
         </h1>
         <p className="mt-3 max-w-xl text-sm leading-6 text-[#7a7b75]">
-          Reservation confirmations, status updates, and tour departure notices appear here.
+          A chronological history of payment, booking, modification, cancellation, refund, and departure updates.
         </p>
 
         {user === undefined ? (
@@ -152,48 +126,44 @@ function CustomerNotifications() {
           >
             {error}
           </p>
-        ) : bookings.length ? (
+        ) : notifications.length ? (
           <section className="mt-10 space-y-4" aria-label="Booking updates">
-            {bookings.map((booking) => {
-              const notification = notificationForBooking(booking);
-              const updatedAt = notificationDate(booking);
+            {notifications.map((notification) => {
               return (
                 <article
-                  key={booking.id}
+                  key={`${notification.bookingId}-${notification.eventId}`}
                   className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6"
                 >
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
-                        {booking.place || "Reservation update"}
+                        {notification.place} · {notification.bookingName}
                       </p>
                       <h2 className="mt-2 font-serif text-2xl">
-                        {notification.title}
+                        {notification.title || "Booking update"}
                       </h2>
                       <p className="mt-2 text-sm leading-6 text-[#686b64]">
-                        {notification.message}
+                        {notification.message || "There is an update to your booking."}
                       </p>
                     </div>
                     <span className="w-fit rounded-full bg-[#f5f6f1] px-3 py-1.5 text-xs font-medium text-[#596b58]">
-                      {booking.departureNotification?.status === "Cancelled"
-                        ? "Departure cancelled"
-                        : booking.departureNotification?.status === "Active"
-                          ? "Departure restored"
-                          : booking.status || "Pending"}
+                      {EVENT_TYPE_LABELS[notification.type] || "Booking"}
                     </span>
                   </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0eb] pt-4">
                     <time
                       className="text-xs text-[#7a7b75]"
-                      dateTime={updatedAt.toISOString()}
+                      dateTime={notification.createdAt.toISOString()}
                     >
-                      {formatDate(updatedAt)}
+                      {formatDate(notification.createdAt)}
                     </time>
                     <Link
-                      to="/bookings"
+                      to={`/bookings${notification.type === "departure" && notification.status === "Completed" ? `#booking-${encodeURIComponent(notification.bookingId)}` : ""}`}
                       className="text-xs font-semibold text-[#315b47] hover:underline"
                     >
-                      View my bookings
+                      {notification.type === "departure" && notification.status === "Completed"
+                        ? "Review this tour"
+                        : "View my bookings"}
                     </Link>
                   </div>
                 </article>
@@ -204,7 +174,7 @@ function CustomerNotifications() {
           <div className="mt-10 rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
             <h2 className="font-serif text-2xl">You’re all caught up</h2>
             <p className="mt-2 text-sm text-[#7a7b75]">
-              Reservation updates will show here when you book a trip.
+              Updates about your bookings will appear here as they happen.
             </p>
           </div>
         )}

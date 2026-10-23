@@ -127,7 +127,7 @@ function Footer() {
         </a>
         <span>Small trips. Big feelings. © 2025 elsewhere.</span>
         <div className="flex gap-5 font-medium text-[#60635d]">
-          <a href="#our-story" className="hover:text-[#315b47]">
+          <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="hover:text-[#315b47]">
             Instagram
           </a>
           <button

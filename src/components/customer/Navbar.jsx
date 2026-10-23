@@ -13,18 +13,15 @@ import Icon from "../common/Icon.jsx";
 import LogoutModal from "../common/LogoutModal.jsx";
 import logo from "../../assets/logo-128.jpg";
 import { recordActivity } from "../../services/firebase/activity.js";
+import { getBookingNotificationHistory } from "../../utils/bookingNotificationHistory.js";
 
 const AuthModal = lazy(() => import("./AuthModal.jsx"));
 
 function bookingNotificationTimestamp(booking) {
-  const value =
-    booking.departureNotification?.updatedAt
-    || booking.updatedAt
-    || booking.paidAt
-    || booking.createdAt
-    || 0;
-  const date = value?.toDate?.() || new Date(value);
-  return Number.isNaN(date.getTime()) ? 0 : date.getTime();
+  return getBookingNotificationHistory(booking).reduce(
+    (latest, event) => Math.max(latest, event.createdAt.getTime()),
+    0,
+  );
 }
 
 function readCachedNavigationRole() {

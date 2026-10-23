@@ -1,6 +1,10 @@
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { auth, db } from "../firebase/firebase.js";
 import { processBookingRefund } from "../operatorApplications.js";
+import {
+  appendBookingNotification,
+  createBookingNotificationEvent,
+} from "../../utils/bookingNotificationHistory.js";
 import { notifySuccess } from "../../utils/notifications.js";
 
 export function createAdminBookingActions({
@@ -16,6 +20,12 @@ export function createAdminBookingActions({
         cancellationStatus: "Rejected",
         cancellationReviewedAt: serverTimestamp(),
         cancellationReviewedBy: auth.currentUser?.uid || "",
+        ...appendBookingNotification(createBookingNotificationEvent({
+          type: "cancellation",
+          title: "Cancellation request declined",
+          message: `Your cancellation request for ${booking.tourName || "your tour"} was declined. Your booking and payment have not been changed.`,
+          status: "Rejected",
+        })),
         updatedAt: serverTimestamp(),
       });
       logAdminActivity(

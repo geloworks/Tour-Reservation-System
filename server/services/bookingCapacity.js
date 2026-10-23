@@ -73,6 +73,7 @@ async function readCapacityTransaction({
   return {
     bookedGuests: getBookedGuestCount(bookings),
     reservations: snapshots[2],
+    bookings,
   };
 }
 
@@ -112,20 +113,53 @@ async function reserveBookingCapacity({
         { code: "TOUR_UNAVAILABLE" },
       );
     }
+    const departureDate = String(currentTour.date || "").slice(0, 10);
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      currentTour.scheduleStatus === "Completed"
+      || !departureDate
+      || departureDate < today
+    ) {
+      throw Object.assign(
+        new Error("This departure is completed or has already passed and is no longer available for booking."),
+        { code: "TOUR_UNAVAILABLE" },
+      );
+    }
 
+    const { bookedGuests, reservations, bookings } = await readCapacityTransaction({
+      transaction,
+      db,
+      tourId,
+    });
+    const now = Date.now();
+    const duplicateBooking = bookings.some((booking) => {
+      const bookingDate = String(booking.tourDate || "").slice(0, 10);
+      return booking.userId === userId
+        && bookingDate === departureDate
+        && bookingConsumesCapacity(booking);
+    });
+    const duplicateReservation = reservations.docs.some((reservation) => {
+      if (reservation.id === reservationId) return false;
+      const data = reservation.data();
+      return data.userId === userId
+        && data.status === "reserved"
+        && expirationMillis(data.expiresAt) > now
+        && String(data.departureDate || departureDate).slice(0, 10)
+          === departureDate;
+    });
+    if (duplicateBooking || duplicateReservation) {
+      throw Object.assign(
+        new Error("You already have an active booking for this tour departure. Check My bookings instead of booking again."),
+        { code: "DUPLICATE_ACTIVE_BOOKING" },
+      );
+    }
+    const reservedGuests = getReservedGuestCount(
+      reservations,
+      now,
+      reservationId,
+    );
     const capacity = Number(currentTour.capacity);
     if (Number.isInteger(capacity)) {
-      const { bookedGuests, reservations } = await readCapacityTransaction({
-        transaction,
-        db,
-        tourId,
-      });
-      const now = Date.now();
-      const reservedGuests = getReservedGuestCount(
-        reservations,
-        now,
-        reservationId,
-      );
       if (bookedGuests + reservedGuests + guests > capacity) {
         throw capacityError();
       }
@@ -142,6 +176,7 @@ async function reserveBookingCapacity({
         reservationId,
         userId,
         tourId,
+        departureDate,
         guests,
         status: "reserved",
         expiresAt: admin.firestore.Timestamp.fromMillis(
@@ -167,6 +202,8 @@ async function recordBookingWithinCapacity({
   tourId,
   guests,
   reservationId,
+  userId,
+  departureDate,
 }) {
   const packageReference = db.collection("tourPackages").doc(tourId);
   const lockReference = db.collection("bookingCapacityLocks").doc(tourId);
@@ -175,13 +212,33 @@ async function recordBookingWithinCapacity({
     transaction.get(packageReference),
   ]);
   if (!tourSnapshot.exists) throw capacityError();
+  const { bookedGuests, reservations, bookings } = await readCapacityTransaction({
+    transaction,
+    db,
+    tourId,
+  });
+  const duplicateBooking = bookings.some((booking) =>
+    booking.userId === userId
+    && String(booking.tourDate || "").slice(0, 10) === departureDate
+    && bookingConsumesCapacity(booking),
+  );
+  const duplicateReservation = reservations.docs.some((reservation) => {
+    if (reservation.id === reservationId) return false;
+    const data = reservation.data();
+    return data.userId === userId
+      && data.status === "reserved"
+      && expirationMillis(data.expiresAt) > Date.now()
+      && String(data.departureDate || departureDate).slice(0, 10)
+        === departureDate;
+  });
+  if (duplicateBooking || duplicateReservation) {
+    throw Object.assign(
+      new Error("You already have an active booking for this tour departure."),
+      { code: "DUPLICATE_ACTIVE_BOOKING" },
+    );
+  }
   const capacity = Number(tourSnapshot.data().capacity);
   if (Number.isInteger(capacity)) {
-    const { bookedGuests, reservations } = await readCapacityTransaction({
-      transaction,
-      db,
-      tourId,
-    });
     const reservedGuests = getReservedGuestCount(
       reservations,
       Date.now(),

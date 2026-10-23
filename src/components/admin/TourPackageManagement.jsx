@@ -16,20 +16,24 @@ export function TourPackageManagement({
   const [pendingPackageDeletion, setPendingPackageDeletion] = useState(null);
   const [viewingPackage, setViewingPackage] = useState(null);
   const pendingPackages = packages.filter(
-    (tourPackage) => tourPackage.status === "Pending",
+    (tourPackage) => tourPackage.status === "Pending" || tourPackage.pendingChanges,
   );
   const reviewedPackages = packages.filter(
-    (tourPackage) => tourPackage.status !== "Pending",
+    (tourPackage) => tourPackage.status !== "Pending" && !tourPackage.pendingChanges,
   );
-  const filteredPending = pendingPackages.filter((tourPackage) =>
-    `${tourPackage.name || ""} ${tourPackage.place || ""} ${tourPackage.createdByName || ""}`
+  const matchesSearch = (tourPackage) => {
+    const proposedPackage = tourPackage.pendingChanges
+      ? { ...tourPackage, ...tourPackage.pendingChanges }
+      : tourPackage;
+    return `${proposedPackage.name || ""} ${proposedPackage.place || ""} ${tourPackage.createdByName || ""}`
       .toLowerCase()
-      .includes(search.toLowerCase()),
+      .includes(search.toLowerCase());
+  };
+  const filteredPending = pendingPackages.filter((tourPackage) =>
+    matchesSearch(tourPackage),
   );
   const filteredReviewed = reviewedPackages.filter((tourPackage) =>
-    `${tourPackage.name || ""} ${tourPackage.place || ""} ${tourPackage.createdByName || ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase()),
+    matchesSearch(tourPackage),
   );
 
   async function handleReview(tourPackage, status) {
@@ -47,6 +51,16 @@ export function TourPackageManagement({
       : "Not provided";
   }
 
+  function isProposedChange(field) {
+    const changes = viewingPackage?.pendingChanges;
+    const original = viewingPackage?.pendingChangesOriginal;
+    return Boolean(
+      changes
+      && Object.prototype.hasOwnProperty.call(changes, field)
+      && JSON.stringify(changes[field]) !== JSON.stringify(original?.[field]),
+    );
+  }
+
   return (
     <div className="space-y-6">
       <input
@@ -59,44 +73,49 @@ export function TourPackageManagement({
       <Panel title={`Pending packages (${pendingPackages.length})`}>
         {filteredPending.length ? (
           <div className="divide-y divide-[#edf0eb]">
-            {filteredPending.map((tourPackage) => (
+            {filteredPending.map((tourPackage) => {
+              const hasPendingChanges = Boolean(tourPackage.pendingChanges);
+              const proposedPackage = hasPendingChanges
+                ? { ...tourPackage, ...tourPackage.pendingChanges }
+                : tourPackage;
+              return (
               <article key={tourPackage.id} className="space-y-4 p-5">
                 <div className="flex flex-col justify-between gap-3 sm:flex-row">
                   <div>
                     <h3 className="font-semibold">
-                      {tourPackage.name || "Unnamed package"}
+                      {proposedPackage.name || "Unnamed package"}
                     </h3>
                     <p className="mt-1 text-sm text-[#718078]">
-                      {tourPackage.place || "Location not specified"} · Created by{" "}
+                      {proposedPackage.place || "Location not specified"} · Submitted by{" "}
                       {tourPackage.createdByName || "Operator"}
                     </p>
                   </div>
                   <span className="text-xs font-semibold text-[#a87526]">
-                    Pending review
+                    {hasPendingChanges ? "Changes pending review" : "Pending review"}
                   </span>
                 </div>
                 <dl className="grid gap-3 text-sm sm:grid-cols-3">
                   <div>
                     <dt className="text-xs font-semibold text-[#879289]">Category</dt>
-                    <dd className="mt-1">{tourPackage.category || "—"}</dd>
+                    <dd className="mt-1">{proposedPackage.category || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs font-semibold text-[#879289]">Date and duration</dt>
                     <dd className="mt-1">
-                      {tourPackage.date || "Date not set"} · {tourPackage.days || "—"} days
+                      {proposedPackage.date || "Date not set"} · {proposedPackage.days || "—"} days
                     </dd>
                   </div>
                   <div>
                     <dt className="text-xs font-semibold text-[#879289]">Price</dt>
                     <dd className="mt-1 font-semibold">
-                      {peso.format(Number(tourPackage.price || 0))}
+                      {peso.format(Number(proposedPackage.adultPrice ?? proposedPackage.price ?? 0))}
                     </dd>
                   </div>
                   <div className="sm:col-span-3">
                     <dt className="text-xs font-semibold text-[#879289]">Itinerary</dt>
                     <dd className="mt-1 leading-6">
-                      {tourPackage.itineraries?.length
-                        ? tourPackage.itineraries
+                      {proposedPackage.itineraries?.length
+                        ? proposedPackage.itineraries
                             .map((stop) => stop.landmark)
                             .filter(Boolean)
                             .join(" · ")
@@ -107,7 +126,13 @@ export function TourPackageManagement({
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setViewingPackage(tourPackage)}
+                    onClick={() =>
+                      setViewingPackage({
+                        ...proposedPackage,
+                        pendingChanges: tourPackage.pendingChanges,
+                        pendingChangesOriginal: tourPackage,
+                      })
+                    }
                     className="rounded-lg border border-[#dfe7df] px-4 py-2.5 text-xs font-semibold text-[#315b47]"
                   >
                     View details
@@ -118,7 +143,7 @@ export function TourPackageManagement({
                     disabled={updatingPackageId === tourPackage.id}
                     className="rounded-lg bg-[#fff1ef] px-4 py-2.5 text-xs font-semibold text-[#a24a43] disabled:opacity-50"
                   >
-                    Reject
+                    {hasPendingChanges ? "Reject changes" : "Reject"}
                   </button>
                   <button
                     type="button"
@@ -128,11 +153,14 @@ export function TourPackageManagement({
                   >
                     {updatingPackageId === tourPackage.id
                       ? "Saving..."
-                      : "Approve and publish"}
+                      : hasPendingChanges
+                        ? "Approve changes"
+                        : "Approve and publish"}
                   </button>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <Empty
@@ -204,12 +232,21 @@ export function TourPackageManagement({
       </Panel>
       {viewingPackage && (
         <Modal
-          title={viewingPackage.name || "Tour package details"}
+          title={
+            <span className={isProposedChange("name") ? "text-[#23834a]" : ""}>
+              {viewingPackage.name || "Tour package details"}
+            </span>
+          }
           onClose={() => setViewingPackage(null)}
           hideScrollbar
           zIndexClass="z-[70]"
         >
           <div className="mt-5 space-y-6">
+            {viewingPackage.pendingChanges && (
+              <p className="text-xs text-[#315b47]">
+                Green text indicates proposed changes awaiting approval.
+              </p>
+            )}
             {viewingPackage.image && (
               <img
                 src={viewingPackage.image}
@@ -218,14 +255,14 @@ export function TourPackageManagement({
               />
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-[#718078]">
+              <p className={`text-sm ${isProposedChange("place") || isProposedChange("category") ? "font-semibold text-[#23834a]" : "text-[#718078]"}`}>
                 {viewingPackage.place || "Location not specified"} · {viewingPackage.category || "Uncategorized"}
               </p>
               <span className="rounded-full bg-[#edf5ee] px-3 py-1 text-xs font-semibold text-[#315b47]">
                 {viewingPackage.status || "Unknown status"}
               </span>
             </div>
-            <p className="whitespace-pre-wrap text-sm leading-6 text-[#59635b]">
+            <p className={`whitespace-pre-wrap text-sm leading-6 ${isProposedChange("description") ? "text-[#23834a]" : "text-[#59635b]"}`}>
               {viewingPackage.description || "No description provided."}
             </p>
 
@@ -236,27 +273,27 @@ export function TourPackageManagement({
               </div>
               <div>
                 <dt className="text-xs font-semibold text-[#879289]">Departure and duration</dt>
-                <dd className="mt-1">{viewingPackage.date || "Not scheduled"} · {viewingPackage.days || "—"} days</dd>
+                <dd className={`mt-1 ${isProposedChange("days") ? "font-semibold text-[#23834a]" : ""}`}>{viewingPackage.date || "Not scheduled"} · {viewingPackage.days || "—"} days</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold text-[#879289]">Adult price</dt>
-                <dd className="mt-1 font-semibold">{peso.format(Number(viewingPackage.adultPrice ?? viewingPackage.price ?? 0))}</dd>
+                <dd className={`mt-1 font-semibold ${isProposedChange("adultPrice") || isProposedChange("price") ? "text-[#23834a]" : ""}`}>{peso.format(Number(viewingPackage.adultPrice ?? viewingPackage.price ?? 0))}</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold text-[#879289]">Child price</dt>
-                <dd className="mt-1">{viewingPackage.childPrice == null ? "Not set" : peso.format(Number(viewingPackage.childPrice))}</dd>
+                <dd className={`mt-1 ${isProposedChange("childPrice") ? "font-semibold text-[#23834a]" : ""}`}>{viewingPackage.childPrice == null ? "Not set" : peso.format(Number(viewingPackage.childPrice))}</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold text-[#879289]">Capacity</dt>
-                <dd className="mt-1">{viewingPackage.capacity ?? "Not set"}</dd>
+                <dd className={`mt-1 ${isProposedChange("capacity") ? "font-semibold text-[#23834a]" : ""}`}>{viewingPackage.capacity ?? "Not set"}</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold text-[#879289]">Booking deadline</dt>
-                <dd className="mt-1">{Number(viewingPackage.bookingDeadlineDays || 0)} day(s) before departure</dd>
+                <dd className={`mt-1 ${isProposedChange("bookingDeadlineDays") ? "font-semibold text-[#23834a]" : ""}`}>{Number(viewingPackage.bookingDeadlineDays || 0)} day(s) before departure</dd>
               </div>
               <div className="sm:col-span-2">
                 <dt className="text-xs font-semibold text-[#879289]">Fees</dt>
-                <dd className="mt-1">
+                <dd className={`mt-1 ${isProposedChange("fees") ? "font-semibold text-[#23834a]" : ""}`}>
                   {viewingPackage.fees?.length
                     ? viewingPackage.fees.map((fee) => `${fee.name}: ${peso.format(Number(fee.amount || 0))}`).join(" · ")
                     : "No additional fees"}
@@ -264,7 +301,7 @@ export function TourPackageManagement({
               </div>
               <div className="sm:col-span-2">
                 <dt className="text-xs font-semibold text-[#879289]">Discount</dt>
-                <dd className="mt-1">
+                <dd className={`mt-1 ${isProposedChange("discount") ? "font-semibold text-[#23834a]" : ""}`}>
                   {viewingPackage.discount?.value
                     ? `${viewingPackage.discount.value}${viewingPackage.discount.type === "percent" ? "%" : ` (${peso.format(Number(viewingPackage.discount.value))})`}`
                     : "No discount"}
@@ -277,7 +314,7 @@ export function TourPackageManagement({
               {viewingPackage.itineraries?.length ? (
                 <ol className="mt-3 space-y-3">
                   {viewingPackage.itineraries.map((stop, index) => (
-                    <li key={`${stop.day || "day"}-${stop.landmark || index}-${index}`} className="rounded-xl border border-[#e3e9e3] bg-white p-4">
+                    <li key={`${stop.day || "day"}-${stop.landmark || index}-${index}`} className={`rounded-xl border border-[#e3e9e3] bg-white p-4 ${isProposedChange("itineraries") ? "text-[#23834a]" : ""}`}>
                       <p className="text-xs font-semibold text-[#315b47]">Day {stop.day || "—"}</p>
                       <p className="mt-1 font-medium">{stop.landmark || "Activity not specified"}</p>
                       {stop.duration && <p className="mt-1 text-sm text-[#718078]">{stop.duration}</p>}
@@ -298,20 +335,20 @@ export function TourPackageManagement({
             <div className="grid gap-5 sm:grid-cols-2">
               <section>
                 <h3 className="font-semibold text-[#315b47]">Inclusions</h3>
-                <p className="mt-2 text-sm leading-6 text-[#59635b]">{renderList(viewingPackage.inclusions)}</p>
+                <p className={`mt-2 text-sm leading-6 ${isProposedChange("inclusions") ? "font-semibold text-[#23834a]" : "text-[#59635b]"}`}>{renderList(viewingPackage.inclusions)}</p>
               </section>
               <section>
                 <h3 className="font-semibold text-[#a24a43]">Exclusions</h3>
-                <p className="mt-2 text-sm leading-6 text-[#59635b]">{renderList(viewingPackage.exclusions)}</p>
+                <p className={`mt-2 text-sm leading-6 ${isProposedChange("exclusions") ? "font-semibold text-[#23834a]" : "text-[#59635b]"}`}>{renderList(viewingPackage.exclusions)}</p>
               </section>
             </div>
 
             <section className="space-y-2 text-sm text-[#59635b]">
               <h3 className="font-semibold text-[#20231f]">Rules and cancellation</h3>
-              <p><strong>Age limits:</strong> {viewingPackage.rules?.ageLimit || "Not specified"}</p>
-              <p><strong>What to bring:</strong> {renderList(viewingPackage.rules?.whatToBring)}</p>
-              <p><strong>Cancellation policy:</strong> {viewingPackage.cancellationPolicy || "Not specified"}{viewingPackage.cancellationRefundPercentage != null ? ` (${viewingPackage.cancellationRefundPercentage}% refund)` : ""}</p>
-              <p><strong>Meeting point:</strong> {viewingPackage.meetingPoint?.name || "Not specified"}{viewingPackage.meetingPoint?.country ? `, ${viewingPackage.meetingPoint.country}` : ""}</p>
+              <p className={isProposedChange("rules") ? "text-[#23834a]" : ""}><strong>Age limits:</strong> {viewingPackage.rules?.ageLimit || "Not specified"}</p>
+              <p className={isProposedChange("rules") ? "text-[#23834a]" : ""}><strong>What to bring:</strong> {renderList(viewingPackage.rules?.whatToBring)}</p>
+              <p className={isProposedChange("cancellationPolicy") || isProposedChange("cancellationRefundPercentage") ? "text-[#23834a]" : ""}><strong>Cancellation policy:</strong> {viewingPackage.cancellationPolicy || "Not specified"}{viewingPackage.cancellationRefundPercentage != null ? ` (${viewingPackage.cancellationRefundPercentage}% refund)` : ""}</p>
+              <p className={isProposedChange("meetingPoint") ? "text-[#23834a]" : ""}><strong>Meeting point:</strong> {viewingPackage.meetingPoint?.name || (typeof viewingPackage.meetingPoint === "string" ? viewingPackage.meetingPoint : "") || "Not specified"}{viewingPackage.meetingPoint?.country ? `, ${viewingPackage.meetingPoint.country}` : ""}</p>
             </section>
 
             {viewingPackage.gallery?.length > 0 && (

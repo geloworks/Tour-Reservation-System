@@ -7,6 +7,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "../firebase/firebase.js";
+import { updateAdminUserProfile } from "../operatorApplications.js";
 import { notifySuccess } from "../../utils/notifications.js";
 
 export function createAdminUserActions({
@@ -48,9 +49,12 @@ export function createAdminUserActions({
 
     try {
       if (editingUser) {
-        await updateDoc(doc(db, "users", editingUser.id), {
-          ...user,
-          middleName: deleteField(),
+        await updateAdminUserProfile(auth.currentUser, editingUser.id, {
+          firstName,
+          lastName,
+          email: user.email,
+          role: user.role,
+          status: user.status,
         });
       }
       else {
@@ -73,7 +77,7 @@ export function createAdminUserActions({
     } catch (error) {
       console.error("Unable to save user:", error);
       setErrorMessage(
-        "Unable to save the user profile. Check your Firestore permissions.",
+        error?.message || "Unable to save the user profile. Please try again.",
       );
       return false;
     }

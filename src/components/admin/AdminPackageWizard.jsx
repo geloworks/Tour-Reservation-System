@@ -606,7 +606,13 @@ export default function AdminPackageWizard({
         },
       });
       if (saved) onClose();
-      else setError("Unable to create the package. Check permissions and try again.");
+      else {
+        setError(
+          initialPackage
+            ? "Unable to submit package changes for admin approval. Please try again."
+            : "Unable to create the package. Check permissions and try again.",
+        );
+      }
     } catch (saveError) {
       console.error("Unable to create admin tour package:", saveError);
       setError(saveError.message || "Unable to create the package. Please try again.");

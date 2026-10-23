@@ -2,6 +2,35 @@ import { stripeServerUrl } from "./stripePayments.js";
 
 const operatorApiUrl = stripeServerUrl;
 const OPERATOR_REQUEST_TIMEOUT_MS = 30000;
+const EDITABLE_OPERATOR_TOUR_FIELDS = [
+  "place",
+  "placeName",
+  "country",
+  "placeId",
+  "latitude",
+  "longitude",
+  "lat",
+  "lng",
+  "name",
+  "category",
+  "categoryId",
+  "description",
+  "price",
+  "days",
+  "capacity",
+  "itineraries",
+  "inclusions",
+  "exclusions",
+  "rules",
+  "cancellationPolicy",
+  "cancellationRefundPercentage",
+  "bookingDeadlineDays",
+  "adultPrice",
+  "childPrice",
+  "fees",
+  "discount",
+  "meetingPoint",
+];
 
 async function operatorRequest(user, path, options = {}) {
   if (!operatorApiUrl) {
@@ -52,6 +81,14 @@ async function operatorRequest(user, path, options = {}) {
           );
         }
         if (!response.ok) {
+          if (
+            response.status === 400
+            && data?.error === "Invalid package action."
+          ) {
+            throw new Error(
+              "The application server is outdated and does not support package approval submissions. Restart it from this project's server folder or deploy the latest server code, then try again.",
+            );
+          }
           throw new Error(data?.error || "The request could not be completed.");
         }
         return data;
@@ -71,14 +108,31 @@ export function submitOperatorApplication(user, application) {
 }
 
 export function updateOperatorTour(user, tourId, packageData) {
+  const editablePackageData = Object.fromEntries(
+    EDITABLE_OPERATOR_TOUR_FIELDS
+      .filter((field) =>
+        Object.prototype.hasOwnProperty.call(packageData, field),
+      )
+      .map((field) => [field, packageData[field]]),
+  );
   return operatorRequest(
     user,
     `/api/operator/tours/${encodeURIComponent(tourId)}`,
     {
       method: "PATCH",
-      body: JSON.stringify({ action: "update", packageData }),
+      body: JSON.stringify({
+        action: "submitChanges",
+        packageData: editablePackageData,
+      }),
     },
-  );
+  ).then((result) => {
+    if (result.pendingChanges !== true) {
+      throw new Error(
+        "The application server does not support package approval submissions yet. Restart or deploy the latest Express server, then try again.",
+      );
+    }
+    return result;
+  });
 }
 
 export function scheduleOperatorTour(user, tourId, date) {
@@ -88,6 +142,51 @@ export function scheduleOperatorTour(user, tourId, date) {
     {
       method: "PATCH",
       body: JSON.stringify({ action: "schedule", date }),
+    },
+  );
+}
+
+export function setOperatorDepartureStatus(user, tourId, status) {
+  return operatorRequest(
+    user,
+    `/api/operator/tours/${encodeURIComponent(tourId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ action: "setDepartureStatus", status }),
+    },
+  ).then((result) => {
+    if (result.updated !== true) {
+      throw new Error("The server did not confirm the departure status update.");
+    }
+    return result;
+  });
+}
+
+export function requestOperatorDepartureChange(user, tourId, request) {
+  return operatorRequest(
+    user,
+    `/api/operator/tours/${encodeURIComponent(tourId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ action: "requestDepartureChange", request }),
+    },
+  ).then((result) => {
+    if (result.requested !== true) {
+      throw new Error(
+        "The application server did not confirm the departure request. Restart or deploy the latest Express server, then try again.",
+      );
+    }
+    return result;
+  });
+}
+
+export function reviewBookingModification(user, bookingId, decision) {
+  return operatorRequest(
+    user,
+    `/api/operator/bookings/${encodeURIComponent(bookingId)}/modification`,
+    {
+      method: "POST",
+      body: JSON.stringify({ decision }),
     },
   );
 }
@@ -114,6 +213,22 @@ export function reviewOperatorApplication(user, userId, decision) {
       body: JSON.stringify({ decision }),
     },
   );
+}
+
+export function updateAdminUserProfile(user, userId, profile) {
+  return operatorRequest(
+    user,
+    `/api/admin/users/${encodeURIComponent(userId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(profile),
+    },
+  ).then((result) => {
+    if (result.updated !== true) {
+      throw new Error("The server did not confirm the user profile update.");
+    }
+    return result;
+  });
 }
 
 export function processBookingRefund(user, bookingId) {

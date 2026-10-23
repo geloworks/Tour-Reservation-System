@@ -105,7 +105,7 @@ function Admin() {
     setTourCategoryActive,
     deleteTourPackage,
     reviewTourPackage,
-    setTourPackageScheduleStatus,
+    reviewDepartureChangeRequest,
     setReviewVisibility,
     resolveReviewReport,
     removeReview,
@@ -223,7 +223,7 @@ function Admin() {
                 <AdminScheduleOversightPage
                   packages={data.tourPackages}
                   bookings={data.bookings}
-                  onSetStatus={setTourPackageScheduleStatus}
+                  onReviewDepartureChange={reviewDepartureChangeRequest}
                 />
               )}
               {section === "Cancellation & Refunds" && (

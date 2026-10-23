@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminPackageWizard from "../admin/AdminPackageWizard.jsx";
 import { Sales } from "../admin/AdminContent.jsx";
+import { Modal } from "../admin/AdminShared.jsx";
 import { getNearbyPlaces } from "../../services/places/opentripmap.js";
 import { peso } from "../../utils/formatters.js";
+import { calculatePackageTotal } from "../../utils/packagePricing.js";
 import ConfirmActionModal from "../common/ConfirmActionModal.jsx";
 
 function EmptyState({ children }) {
@@ -251,20 +253,37 @@ export function StaffEarningsReports({ packages, bookings }) {
   );
 }
 
-export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
+export function StaffDepartures({
+  packages,
+  bookings,
+  onSaveDeparture,
+  onSetDepartureStatus,
+  onRequestDepartureChange,
+}) {
   const [search, setSearch] = useState("");
   const [draftDates, setDraftDates] = useState({});
+  const [draftStatuses, setDraftStatuses] = useState({});
   const [savingPackageId, setSavingPackageId] = useState(null);
-  const bookingsByPackage = new Map();
-  bookings.forEach((booking) => {
-    const packageId = booking.packageId || booking.tourId;
-    if (packageId) {
-      bookingsByPackage.set(
-        packageId,
-        (bookingsByPackage.get(packageId) || 0) + 1,
-      );
-    }
-  });
+  const [requestingPackage, setRequestingPackage] = useState(null);
+  const [requestType, setRequestType] = useState("cancel");
+  const [requestReason, setRequestReason] = useState("");
+  const [proposedDate, setProposedDate] = useState("");
+  const [requestError, setRequestError] = useState("");
+  const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+  const [customerListDeparture, setCustomerListDeparture] = useState(null);
+  function getDepartureBookings(packageId, date, includeCompleted = false) {
+    const departureDate = String(date || "").slice(0, 10);
+    return bookings.filter((booking) => {
+      const bookingStatus = String(booking.status || "").toLowerCase();
+      const paymentStatus = String(booking.paymentStatus || "").toLowerCase();
+      return (booking.packageId || booking.tourId) === packageId
+        && String(booking.tourDate || "").slice(0, 10) === departureDate
+        && !["cancelled", "declined"].includes(bookingStatus)
+        && (includeCompleted || bookingStatus !== "completed")
+        && booking.cancellationStatus !== "Approved"
+        && !["refunded", "partially refunded"].includes(paymentStatus);
+    });
+  }
   const [today] = useState(() => {
     const now = new Date();
     return [
@@ -284,6 +303,44 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
       String(first.date || "").localeCompare(String(second.date || ""))
       || String(first.name || "").localeCompare(String(second.name || "")),
     );
+  const activePackages = filteredPackages.filter(
+    (tourPackage) => tourPackage.scheduleStatus !== "Completed",
+  );
+  const completedDepartures = filteredPackages.flatMap((tourPackage) => {
+    const history = Array.isArray(tourPackage.completedDepartures)
+      ? tourPackage.completedDepartures
+      : [];
+    const rows = history.map((departure) => ({
+      ...departure,
+      packageId: tourPackage.id,
+      packageName: departure.name || tourPackage.name || "Tour package",
+      place: departure.place || tourPackage.place || "",
+      isCurrent:
+        tourPackage.scheduleStatus === "Completed"
+        && String(tourPackage.date || "").slice(0, 10)
+          === String(departure.date || "").slice(0, 10),
+    }));
+    if (
+      tourPackage.scheduleStatus === "Completed"
+      && !rows.some(
+        (departure) =>
+          String(departure.date || "").slice(0, 10)
+          === String(tourPackage.date || "").slice(0, 10),
+      )
+    ) {
+      rows.push({
+        departureId: `current-${tourPackage.id}`,
+        packageId: tourPackage.id,
+        packageName: tourPackage.name || "Tour package",
+        place: tourPackage.place || "",
+        date: String(tourPackage.date || "").slice(0, 10),
+        isCurrent: true,
+      });
+    }
+    return rows;
+  }).sort((first, second) =>
+    String(second.date || "").localeCompare(String(first.date || "")),
+  );
 
   async function saveDeparture(tourPackage, date) {
     setSavingPackageId(tourPackage.id);
@@ -301,14 +358,68 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
     }
   }
 
+  async function saveDepartureStatus(tourPackage, status) {
+    setSavingPackageId(tourPackage.id);
+    try {
+      const saved = await onSetDepartureStatus(tourPackage, status);
+      if (saved) {
+        setDraftStatuses((current) => {
+          const next = { ...current };
+          delete next[tourPackage.id];
+          return next;
+        });
+      }
+    } finally {
+      setSavingPackageId(null);
+    }
+  }
+
+  async function submitDepartureChange(event) {
+    event.preventDefault();
+    if (!requestingPackage) return;
+    const reason = requestReason.trim();
+    if (!reason) {
+      setRequestError("Explain why this departure needs to change.");
+      return;
+    }
+    if (requestType === "reschedule" && !proposedDate) {
+      setRequestError("Choose a proposed departure date.");
+      return;
+    }
+    if (
+      requestType === "reschedule"
+      && proposedDate === String(requestingPackage.date || "").slice(0, 10)
+    ) {
+      setRequestError("Choose a date different from the current departure.");
+      return;
+    }
+
+    setIsSubmittingRequest(true);
+    setRequestError("");
+    try {
+      await onRequestDepartureChange(requestingPackage, {
+        type: requestType,
+        reason,
+        ...(requestType === "reschedule" ? { proposedDate } : {}),
+      });
+      setRequestingPackage(null);
+      setRequestReason("");
+      setProposedDate("");
+    } catch (error) {
+      setRequestError(error.message || "Unable to submit this departure request.");
+    } finally {
+      setIsSubmittingRequest(false);
+    }
+  }
+
   return (
     <section className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <h2 className="text-base font-semibold">Manage departures</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-[#7a8780]">
-            Set a departure date for each package you operate. Each package has one departure date.
-            Dates are locked after a booking is made.
+            Set a departure date for each package you operate. Completed departures stay in the
+            archive below when you schedule a new departure for the same package.
           </p>
         </div>
         <input
@@ -320,26 +431,39 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
         />
       </div>
 
-      {filteredPackages.length ? (
+      {activePackages.length ? (
         <div className="overflow-x-auto rounded-xl border border-[#e3e9e3] bg-white">
-          <table className="w-full min-w-220 text-left text-sm">
+          <table className="w-full min-w-240 text-left text-sm">
             <thead>
               <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
                 <th className="px-5 py-3">Package</th>
                 <th className="px-5 py-3">Departure date</th>
-                <th className="px-5 py-3">Schedule</th>
+                <th className="px-5 py-3">Departure status</th>
                 <th className="px-5 py-3">Bookings</th>
                 <th className="px-5 py-3">Action</th>
               </tr>
             </thead>
             <tbody>
-              {filteredPackages.map((tourPackage) => {
-                const bookingCount = bookingsByPackage.get(tourPackage.id) || 0;
+              {activePackages.map((tourPackage) => {
                 const date = draftDates[tourPackage.id] ?? String(tourPackage.date || "").slice(0, 10);
+                const departureBookings = getDepartureBookings(
+                  tourPackage.id,
+                  date,
+                );
+                const bookingCount = departureBookings.length;
                 const hasChanged = date !== String(tourPackage.date || "").slice(0, 10);
-                const unavailable = ["Archived", "Rejected"].includes(tourPackage.status);
+                const unavailable = ["Archived", "Rejected", "Cancelled"].includes(tourPackage.status);
                 const locked = bookingCount > 0;
                 const saving = savingPackageId === tourPackage.id;
+                const currentStatus = ["Scheduled", "Ongoing", "Completed"].includes(tourPackage.scheduleStatus)
+                  ? tourPackage.scheduleStatus
+                  : date ? "Scheduled" : "Unscheduled";
+                const status = draftStatuses[tourPackage.id] ?? currentStatus;
+                const hasStatusChanged = status !== currentStatus;
+                const statusLocked = unavailable
+                  || !date
+                  || currentStatus === "Completed"
+                  || tourPackage.departureChangeRequest?.status === "Requested";
 
                 return (
                   <tr key={tourPackage.id} className="border-b border-[#edf0eb] last:border-0">
@@ -364,14 +488,59 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
                       />
                     </td>
                     <td className="px-5 py-4">
-                      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${date ? "bg-[#edf5ee] text-[#315b47]" : "bg-[#fff4e5] text-[#94621b]"}`}>
-                        {date ? "Scheduled" : "Needs scheduling"}
-                      </span>
+                      <select
+                        value={status}
+                        disabled={statusLocked || saving}
+                        onChange={(event) =>
+                          setDraftStatuses((current) => ({
+                            ...current,
+                            [tourPackage.id]: event.target.value,
+                          }))
+                        }
+                        aria-label={`Departure status for ${tourPackage.name || "package"}`}
+                        className="rounded-lg border border-[#dfe7df] bg-white px-3 py-2 text-sm font-semibold text-[#315b47] disabled:bg-[#f2f4f1] disabled:text-[#8b958d]"
+                      >
+                        <option value="Unscheduled" disabled>Unscheduled</option>
+                        <option value="Scheduled">Scheduled</option>
+                        <option value="Ongoing">Ongoing</option>
+                        <option value="Completed">Completed</option>
+                      </select>
                       {unavailable && (
                         <p className="mt-1 text-[11px] text-[#a24a43]">{tourPackage.status}</p>
                       )}
+                      {tourPackage.status === "Cancelled" && (
+                        <p className="mt-1 text-[11px] text-[#a24a43]">
+                          Cancellation approved by admin
+                        </p>
+                      )}
+                      {statusLocked && tourPackage.departureChangeRequest?.status === "Requested" && (
+                        <p className="mt-1 text-[11px] font-semibold text-[#94621b]">
+                          Status locked while admin reviews the request
+                        </p>
+                      )}
+                      {tourPackage.departureChangeRequest?.status === "Requested" && (
+                        <p className="mt-1 text-[11px] font-semibold text-[#94621b]">
+                          Change request pending admin review
+                        </p>
+                      )}
                     </td>
-                    <td className="px-5 py-4">{bookingCount}</td>
+                    <td className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustomerListDeparture({
+                            packageId: tourPackage.id,
+                            packageName: tourPackage.name || "Tour package",
+                            date,
+                          })
+                        }
+                        disabled={!bookingCount}
+                        className="font-semibold text-[#315b47] underline-offset-2 hover:underline disabled:cursor-default disabled:no-underline disabled:text-[#20231f]"
+                        aria-label={`View ${bookingCount} customers booked for ${tourPackage.name || "package"}`}
+                      >
+                        {bookingCount} {bookingCount === 1 ? "booking" : "bookings"}
+                      </button>
+                    </td>
                     <td className="px-5 py-4">
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -381,6 +550,14 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
                           className="rounded-lg bg-[#315b47] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           {saving ? "Saving..." : date ? "Save date" : "Remove date"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!hasStatusChanged || statusLocked || saving}
+                          onClick={() => saveDepartureStatus(tourPackage, status)}
+                          className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {saving ? "Saving..." : "Save status"}
                         </button>
                         {date && !locked && !unavailable && (
                           <button
@@ -395,6 +572,24 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
                             Clear
                           </button>
                         )}
+                        {date && !unavailable && (
+                          <button
+                            type="button"
+                            disabled={saving || tourPackage.departureChangeRequest?.status === "Requested"}
+                            onClick={() => {
+                              setRequestType("cancel");
+                              setRequestReason("");
+                              setProposedDate("");
+                              setRequestError("");
+                              setRequestingPackage(tourPackage);
+                            }}
+                            className="rounded-lg border border-[#e8c8c3] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {tourPackage.departureChangeRequest?.status === "Requested"
+                              ? "Request pending"
+                              : "Request cancel / reschedule"}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -406,9 +601,240 @@ export function StaffDepartures({ packages, bookings, onSaveDeparture }) {
       ) : (
         <EmptyState>
           {packages.length
-            ? "No packages match your search."
+            ? filteredPackages.length
+              ? "No active departures to manage. Completed departures are listed below."
+              : "No packages match your search."
             : "No assigned or operated packages are available to schedule."}
         </EmptyState>
+      )}
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-base font-semibold">
+            Completed departures ({completedDepartures.length})
+          </h3>
+          <p className="mt-1 text-sm text-[#7a8780]">
+            Completed trips stay archived here when you schedule the package for another departure.
+          </p>
+        </div>
+        {completedDepartures.length ? (
+          <div className="overflow-x-auto rounded-xl border border-[#e3e9e3] bg-white">
+            <table className="w-full min-w-180 text-left text-sm">
+              <thead>
+                <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+                  <th className="px-5 py-3">Package</th>
+                  <th className="px-5 py-3">Departure date</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {completedDepartures.map((departure) => {
+                  const tourPackage = packages.find(
+                    (item) => item.id === departure.packageId,
+                  );
+                  const saving = savingPackageId === departure.packageId;
+                  const nextDate = draftDates[departure.packageId] || "";
+                  return (
+                    <tr
+                      key={`${departure.packageId}-${departure.departureId}`}
+                      className="border-b border-[#edf0eb] last:border-0"
+                    >
+                      <td className="px-5 py-4">
+                        <p className="font-semibold">{departure.packageName}</p>
+                        <p className="mt-1 text-xs text-[#718078]">{departure.place || "Location not specified"}</p>
+                      </td>
+                      <td className="px-5 py-4">{departure.date || "Date unavailable"}</td>
+                      <td className="px-5 py-4">
+                        <span className="rounded-full bg-[#e8f2e8] px-3 py-1 text-xs font-semibold text-[#315b47]">
+                          Completed
+                        </span>
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCustomerListDeparture({
+                                packageId: departure.packageId,
+                                packageName: departure.packageName,
+                                date: departure.date,
+                                includeCompleted: true,
+                              })
+                            }
+                            disabled={!getDepartureBookings(
+                              departure.packageId,
+                              departure.date,
+                              true,
+                            ).length}
+                            className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:cursor-default disabled:opacity-50"
+                          >
+                            View customers ({getDepartureBookings(
+                              departure.packageId,
+                              departure.date,
+                              true,
+                            ).length})
+                          </button>
+                          {departure.isCurrent && tourPackage && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="date"
+                                min={today}
+                                value={nextDate}
+                                onChange={(event) =>
+                                  setDraftDates((current) => ({
+                                    ...current,
+                                    [departure.packageId]: event.target.value,
+                                  }))
+                                }
+                                aria-label={`New departure date for ${departure.packageName}`}
+                                className="rounded-lg border border-[#dfe7df] bg-white px-3 py-2 text-sm"
+                              />
+                              <button
+                                type="button"
+                                disabled={
+                                  saving
+                                  || !nextDate
+                                  || nextDate === departure.date
+                                  || ["Archived", "Rejected"].includes(tourPackage.status)
+                                }
+                                onClick={() => saveDeparture(tourPackage, nextDate)}
+                                className="rounded-lg bg-[#315b47] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                {saving ? "Saving..." : "Schedule new departure"}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState>No completed departures yet.</EmptyState>
+        )}
+      </section>
+      {customerListDeparture && (
+        <Modal
+          title={`Customers · ${customerListDeparture.packageName}`}
+          onClose={() => setCustomerListDeparture(null)}
+        >
+          <p className="mt-2 text-sm text-[#718078]">
+            Departure date: {customerListDeparture.date || "Date unavailable"}
+          </p>
+          {getDepartureBookings(
+            customerListDeparture.packageId,
+            customerListDeparture.date,
+            customerListDeparture.includeCompleted,
+          ).length ? (
+            <div className="mt-5 overflow-x-auto rounded-xl border border-[#e3e9e3] bg-white">
+              <table className="w-full min-w-140 text-left text-sm">
+                <thead>
+                  <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Guests</th>
+                    <th className="px-4 py-3">Booking status</th>
+                    <th className="px-4 py-3">Payment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {getDepartureBookings(
+                    customerListDeparture.packageId,
+                    customerListDeparture.date,
+                    customerListDeparture.includeCompleted,
+                  ).map((booking) => (
+                    <tr key={booking.id} className="border-b border-[#edf0eb] last:border-0">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold">{booking.customerName || "Customer"}</p>
+                        <p className="mt-1 text-xs text-[#718078]">{booking.customerEmail || "No email"}</p>
+                      </td>
+                      <td className="px-4 py-3">{booking.guests || 1}</td>
+                      <td className="px-4 py-3">{booking.status || "Pending"}</td>
+                      <td className="px-4 py-3">{booking.paymentStatus || "Unpaid"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState>No active customer bookings for this departure.</EmptyState>
+          )}
+        </Modal>
+      )}
+      {requestingPackage && (
+        <Modal
+          title="Request departure change"
+          onClose={() => {
+            if (!isSubmittingRequest) setRequestingPackage(null);
+          }}
+        >
+          <form onSubmit={submitDepartureChange} className="mt-5 space-y-4">
+            <p className="text-sm text-[#718078]">
+              {requestingPackage.name} · Current departure {requestingPackage.date}
+            </p>
+            <label className="block text-sm font-semibold text-[#394d3d]">
+              Request
+              <select
+                value={requestType}
+                onChange={(event) => setRequestType(event.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal"
+              >
+                <option value="cancel">Cancel this departure</option>
+                <option value="reschedule">Reschedule this departure</option>
+              </select>
+            </label>
+            {requestType === "reschedule" && (
+              <label className="block text-sm font-semibold text-[#394d3d]">
+                Proposed new date
+                <input
+                  type="date"
+                  min={today}
+                  value={proposedDate}
+                  onChange={(event) => setProposedDate(event.target.value)}
+                  required
+                  className="mt-1.5 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal"
+                />
+              </label>
+            )}
+            <label className="block text-sm font-semibold text-[#394d3d]">
+              Reason for the request
+              <textarea
+                value={requestReason}
+                onChange={(event) => setRequestReason(event.target.value)}
+                maxLength={1000}
+                rows={4}
+                required
+                placeholder="Tell the admin why this departure needs to be changed."
+                className="mt-1.5 w-full resize-y rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal"
+              />
+            </label>
+            <p className="text-xs leading-5 text-[#718078]">
+              The departure and existing bookings remain unchanged unless an admin approves this request.
+            </p>
+            {requestError && (
+              <p role="alert" className="text-sm text-[#a24a43]">{requestError}</p>
+            )}
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isSubmittingRequest}
+                onClick={() => setRequestingPackage(null)}
+                className="rounded-full border border-[#dedbd2] px-5 py-3 text-sm font-semibold text-[#565a53] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingRequest}
+                className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {isSubmittingRequest ? "Submitting..." : "Submit request"}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </section>
   );
@@ -492,16 +918,26 @@ export function StaffTourPackages({
                     <td className="px-5 py-4">{tourPackage.days} days</td>
                     <td className="px-5 py-4 font-semibold">{peso.format(Number(tourPackage.price || 0))}</td>
                     <td className="px-5 py-4">{tourPackage.itineraries?.length || 0}</td>
-                    <td className="px-5 py-4">{tourPackage.status || "Active"}</td>
+                    <td className="px-5 py-4">
+                      {tourPackage.pendingChanges
+                        ? "Changes pending approval"
+                        : tourPackage.status || "Active"}
+                    </td>
                     <td className="px-5 py-4">{bookingCounts.get(tourPackage.id) || 0}</td>
                     <td className="px-5 py-4">
                       <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => setEditingPackage(tourPackage)}
-                          className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+                          disabled={Boolean(tourPackage.pendingChanges)}
+                          title={
+                            tourPackage.pendingChanges
+                              ? "This package already has changes awaiting admin review."
+                              : undefined
+                          }
+                          className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          Edit
+                          {tourPackage.pendingChanges ? "Pending approval" : "Edit"}
                         </button>
                         <button
                           type="button"
@@ -999,6 +1435,7 @@ export function StaffBookingRequests({ bookings, onStatusChange, updatingBooking
 }
 
 export function StaffModificationRequests({
+  packages,
   bookings,
   onReview,
   updatingBookingId,
@@ -1021,14 +1458,42 @@ export function StaffModificationRequests({
           Booking modification requests ({requests.filter((booking) => booking.modificationRequest.status === "Requested").length})
         </h2>
         <p className="mt-1 text-sm text-[#7a8780]">
-          Review customer requests. Approving a request does not change the
-          booking or payment automatically.
+          Review requested booking changes. Any balance payment or price
+          difference refund is processed through Stripe before the changes apply.
         </p>
       </div>
       {requests.length ? (
         <div className="space-y-3">
           {requests.map((booking) => {
             const request = booking.modificationRequest;
+            const changes = request.changes;
+            const previous = request.previousValues || booking;
+            const tourPackage = packages.find(
+              (item) => item.id === (booking.packageId || booking.tourId),
+            );
+            const requestedGuestCount = Number(changes?.guests);
+            const requestedAdults = Number(changes?.adults);
+            const requestedChildren = Number(changes?.children || 0);
+            const guestCountsChanged = changes?.adults !== undefined
+              ? Number(previous.adults) !== requestedAdults
+                || Number(previous.children || 0) !== requestedChildren
+              : Number(previous.guests || 1) !== requestedGuestCount;
+            const revisedAmount = changes && tourPackage
+              ? guestCountsChanged
+                ? calculatePackageTotal(
+                    tourPackage,
+                    changes.adults !== undefined
+                      ? requestedAdults
+                      : requestedGuestCount,
+                    changes.adults !== undefined ? requestedChildren : 0,
+                  )
+                : Number(booking.amount || 0)
+              : null;
+            const paymentDifference = revisedAmount == null
+              ? null
+              : Math.round(
+                  (revisedAmount - Number(booking.amount || 0)) * 100,
+                ) / 100;
             const isPending = request.status === "Requested";
             const isUpdating = updatingBookingId === booking.id;
             return (
@@ -1061,9 +1526,65 @@ export function StaffModificationRequests({
                     {request.status}
                   </span>
                 </div>
-                <p className="mt-4 whitespace-pre-wrap rounded-lg bg-[#f7f8f3] px-4 py-3 text-sm leading-6 text-[#59635b]">
-                  {request.message}
-                </p>
+                {changes && (
+                  <div className="mt-4 grid gap-3 rounded-lg bg-[#edf5ee] p-4 text-sm sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs text-[#718078]">Departure date</p>
+                      <p className="mt-1 font-medium">
+                        {previous.tourDate || "Not set"} → {changes.tourDate || booking.tourDate || "Not set"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-[#718078]">Guests</p>
+                      <p className="mt-1 font-medium">
+                        {previous.guests || 1} → {changes.guests || booking.guests || 1}
+                        {changes.adults !== undefined
+                          ? ` (${changes.adults} adults, ${changes.children || 0} children)`
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className="text-xs text-[#718078]">Booking notes</p>
+                      <p className="mt-1 whitespace-pre-wrap font-medium">
+                        {previous.notes || "No notes"} → {changes.notes || "No notes"}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {isPending && paymentDifference !== null && (
+                  <p className="mt-3 rounded-lg bg-[#fff5e5] px-4 py-3 text-sm text-[#76541f]">
+                    Estimated booking total: {peso.format(revisedAmount)}.
+                    {paymentDifference > 0
+                      ? ` The customer will pay the remaining ${peso.format(paymentDifference)} before the changes are applied.`
+                      : paymentDifference < 0
+                        ? ` Stripe will refund ${peso.format(Math.abs(paymentDifference))} before the changes are applied.`
+                        : " No price difference."}
+                  </p>
+                )}
+                {request.message && (
+                  <p className="mt-4 whitespace-pre-wrap rounded-lg bg-[#f7f8f3] px-4 py-3 text-sm leading-6 text-[#59635b]">
+                    <span className="mb-1 block text-xs font-semibold text-[#718078]">
+                      Customer&apos;s explanation
+                    </span>
+                    {request.message}
+                  </p>
+                )}
+                {request.paymentAdjustmentStatus && (
+                  <p className="mt-3 rounded-lg bg-[#fff5e5] px-4 py-3 text-sm text-[#76541f]">
+                    {request.paymentAdjustmentStatus === "Payment due"
+                      ? `Customer payment due: ${peso.format(request.paymentDifference)}`
+                      : request.paymentAdjustmentStatus === "Refund processing"
+                        ? "Stripe refund is processing."
+                        : request.paymentAdjustmentStatus === "Refund failed"
+                          ? "Stripe could not process the refund. The original booking details remain unchanged."
+                          : request.paymentAdjustmentStatus === "Paid"
+                            ? "The remaining balance was paid and the changes were applied."
+                            : request.paymentAdjustmentStatus === "Refunded"
+                              ? "The refund was processed and the changes were applied."
+                              : "No price difference for the approved changes."}
+                    {" "}Revised booking total: {peso.format(request.revisedAmount)}.
+                  </p>
+                )}
                 {request.reviewedAt?.toDate && (
                   <p className="mt-3 text-xs text-[#879289]">
                     Reviewed by {request.reviewedByName || "operator"} ·{" "}
@@ -1090,6 +1611,18 @@ export function StaffModificationRequests({
                     </button>
                   </div>
                 )}
+                {!isPending
+                  && request.status === "Approved"
+                  && request.paymentAdjustmentStatus === "Refund processing" && (
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => onReview(booking, "Approved")}
+                      className="mt-4 rounded-lg border border-[#d9c89f] bg-[#fff9e9] px-3 py-2 text-xs font-semibold text-[#76541f] disabled:opacity-50"
+                    >
+                      {isUpdating ? "Checking..." : "Retry/check refund"}
+                    </button>
+                  )}
               </article>
             );
           })}
