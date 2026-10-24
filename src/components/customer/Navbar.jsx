@@ -13,6 +13,7 @@ import Icon from "../common/Icon.jsx";
 import LogoutModal from "../common/LogoutModal.jsx";
 import logo from "../../assets/logo-128.jpg";
 import { recordActivity } from "../../services/firebase/activity.js";
+import { getUserDisplayName } from "../../utils/adminUtils.js";
 import { getBookingNotificationHistory } from "../../utils/bookingNotificationHistory.js";
 
 const AuthModal = lazy(() => import("./AuthModal.jsx"));
@@ -162,8 +163,8 @@ function Navbar() {
 
   const displayName =
     (profileState?.uid && profileState.uid === user?.uid
-      ? profileState.profile?.name
-      : null) ||
+      ? getUserDisplayName(profileState.profile)
+      : "") ||
     user?.displayName ||
     user?.email;
   const userRole = String(

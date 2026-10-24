@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Empty, Modal, Panel, UserForm } from "./AdminShared.jsx";
-import { isOperatorRole } from "../../utils/adminUtils.js";
+import {
+  getUserDisplayName,
+  isOperatorRole,
+} from "../../utils/adminUtils.js";
 
 
 
@@ -20,7 +23,7 @@ export function Operators({
   const [search, setSearch] = useState("");
   const operators = users.filter((user) => isOperatorRole(user.role));
   const filteredOperators = operators.filter((operator) =>
-    `${operator.name || operator.displayName || ""} ${operator.email || ""} ${operator.status || "Active"}`
+    `${getUserDisplayName(operator)} ${operator.email || ""} ${operator.status || "Active"}`
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
@@ -56,7 +59,7 @@ export function Operators({
             {filteredOperators.map((operator) => (
               <tr key={operator.id} className="border-b border-[#edf0eb]">
                 <td className="px-5 py-4 font-semibold">
-                  {operator.name || operator.displayName || "Unnamed operator"}
+                  {getUserDisplayName(operator) || "Unnamed operator"}
                 </td>
                 <td className="px-5 py-4 text-[#718078]">
                   {operator.email || "No email"}

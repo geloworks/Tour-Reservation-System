@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { peso } from "../../utils/formatters.js";
+import { getItinerarySchedule } from "../../utils/itinerary.js";
 
 import { DeleteConfirmModal, Empty, Modal, Panel } from "./AdminShared.jsx";
 
@@ -317,10 +318,9 @@ export function TourPackageManagement({
                     <li key={`${stop.day || "day"}-${stop.landmark || index}-${index}`} className={`rounded-xl border border-[#e3e9e3] bg-white p-4 ${isProposedChange("itineraries") ? "text-[#23834a]" : ""}`}>
                       <p className="text-xs font-semibold text-[#315b47]">Day {stop.day || "—"}</p>
                       <p className="mt-1 font-medium">{stop.landmark || "Activity not specified"}</p>
-                      {stop.duration && <p className="mt-1 text-sm text-[#718078]">{stop.duration}</p>}
-                      {(stop.hours || stop.minutes) && (
+                      {getItinerarySchedule(stop) && (
                         <p className="mt-1 text-sm text-[#718078]">
-                          {[stop.hours && `${stop.hours} hours`, stop.minutes && `${stop.minutes} minutes`].filter(Boolean).join(" ")}
+                          {getItinerarySchedule(stop)}
                         </p>
                       )}
                       {stop.notes && <p className="mt-2 text-sm leading-5 text-[#59635b]">{stop.notes}</p>}

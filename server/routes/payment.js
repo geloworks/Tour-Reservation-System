@@ -74,6 +74,122 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
   );
 
   router.post(
+    "/api/customer/reviews/helpful-votes",
+    verifyFirebaseUser,
+    async (request, response) => {
+      const reviewIds = request.body?.reviewIds;
+      if (
+        !Array.isArray(reviewIds)
+        || reviewIds.length > 100
+        || reviewIds.some(
+          (reviewId) =>
+            typeof reviewId !== "string"
+            || !reviewId
+            || reviewId.length > 200
+            || reviewId.includes("/"),
+        )
+      ) {
+        return response.status(400).json({ error: "Invalid review list." });
+      }
+
+      try {
+        const uid = request.firebaseUser.uid;
+        const entries = await Promise.all(
+          [...new Set(reviewIds)].map(async (reviewId) => {
+            const vote = await db
+              .collection("reviews")
+              .doc(reviewId)
+              .collection("helpfulVotes")
+              .doc(uid)
+              .get();
+            return [reviewId, vote.exists];
+          }),
+        );
+        return response.json({ votes: Object.fromEntries(entries) });
+      } catch (error) {
+        console.error("Unable to load review helpful votes:", error);
+        return response.status(500).json({
+          error: "Unable to load helpful votes. Please try again.",
+        });
+      }
+    },
+  );
+
+  router.post(
+    "/api/customer/reviews/:reviewId/helpful",
+    verifyFirebaseUser,
+    async (request, response) => {
+      const reviewId = request.params.reviewId;
+      if (!reviewId || reviewId.length > 200 || reviewId.includes("/")) {
+        return response.status(400).json({ error: "Invalid review." });
+      }
+
+      const uid = request.firebaseUser.uid;
+      const reviewReference = db.collection("reviews").doc(reviewId);
+      const voteReference = reviewReference.collection("helpfulVotes").doc(uid);
+      try {
+        const helpful = await db.runTransaction(async (transaction) => {
+          const [reviewSnapshot, voteSnapshot] = await Promise.all([
+            transaction.get(reviewReference),
+            transaction.get(voteReference),
+          ]);
+          if (!reviewSnapshot.exists) {
+            throw Object.assign(new Error("This review could not be found."), {
+              status: 404,
+            });
+          }
+          const review = reviewSnapshot.data();
+          if (String(review.status || "").toLowerCase() === "hidden") {
+            throw Object.assign(new Error("This review is no longer available."), {
+              status: 404,
+            });
+          }
+          if (review.userId === uid) {
+            throw Object.assign(new Error("You cannot vote on your own review."), {
+              status: 403,
+            });
+          }
+
+          const currentCount = Math.max(0, Number(review.helpfulCount) || 0);
+          if (voteSnapshot.exists) {
+            transaction.delete(voteReference);
+            transaction.update(reviewReference, {
+              helpfulCount: Math.max(0, currentCount - 1),
+            });
+            return false;
+          }
+
+          transaction.create(voteReference, {
+            userId: uid,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          transaction.update(reviewReference, {
+            helpfulCount: currentCount + 1,
+          });
+          return true;
+        });
+        const reviewSnapshot = await reviewReference.get();
+        return response.json({
+          updated: true,
+          helpful,
+          helpfulCount: Math.max(
+            0,
+            Number(reviewSnapshot.data()?.helpfulCount) || 0,
+          ),
+        });
+      } catch (error) {
+        if (error.status) {
+          return response.status(error.status).json({ error: error.message });
+        }
+        console.error("Unable to update review helpful vote:", error);
+        return response.status(500).json({
+          error: "Unable to update your helpful vote. Please try again.",
+        });
+      }
+    },
+  );
+
+  router.post(
     "/api/customer/reviews",
     verifyFirebaseUser,
     async (request, response) => {

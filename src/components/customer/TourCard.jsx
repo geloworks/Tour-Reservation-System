@@ -82,6 +82,11 @@ function TourCard({
           <h3 className="mt-1.5 font-serif text-[20px] leading-tight tracking-[-0.25px]">
             {tour.name}
           </h3>
+          {tour.operatorDisplayName && (
+            <p className="mt-1 text-[11px] text-[#59635b]">
+              Operated by <span className="font-semibold">{tour.operatorDisplayName}</span>
+            </p>
+          )}
           <div className="mt-2 text-[11px] text-[#81827b]">
             {tour.days} {Number(tour.days) === 1 ? "day" : "days"}
             <span className="px-1">·</span>

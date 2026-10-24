@@ -199,13 +199,15 @@ function OperatorApplicationPage() {
                 {error}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="rounded-full bg-[#315b47] px-6 py-3 text-sm font-semibold text-white hover:bg-[#244936] disabled:cursor-wait disabled:opacity-60"
-            >
-              {isSubmitting ? "Submitting..." : "Submit application"}
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="rounded-full bg-[#315b47] px-6 py-3 text-sm font-semibold text-white hover:bg-[#244936] disabled:cursor-wait disabled:opacity-60"
+              >
+                {isSubmitting ? "Submitting..." : "Submit application"}
+              </button>
+            </div>
           </form>
         )}
       </main>

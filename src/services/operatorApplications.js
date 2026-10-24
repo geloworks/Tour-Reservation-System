@@ -32,6 +32,37 @@ const EDITABLE_OPERATOR_TOUR_FIELDS = [
   "meetingPoint",
 ];
 
+export async function getPublicOperatorNames(operatorIds) {
+  const uniqueIds = [...new Set(operatorIds.filter(Boolean))];
+  if (!uniqueIds.length) return {};
+  if (!operatorApiUrl) {
+    throw new Error("VITE_STRIPE_SERVER_URL is not configured for this deployment.");
+  }
+
+  const batches = [];
+  for (let index = 0; index < uniqueIds.length; index += 100) {
+    batches.push(uniqueIds.slice(index, index + 100));
+  }
+  const results = await Promise.all(
+    batches.map(async (batch) => {
+      const response = await fetch(
+        `${operatorApiUrl}/api/public/operators?ids=${encodeURIComponent(batch.join(","))}`,
+      ).catch((error) => {
+        throw new Error(
+          `Unable to reach the application server at ${operatorApiUrl}. Check that the Express server is running and VITE_STRIPE_SERVER_URL points to it.`,
+          { cause: error },
+        );
+      });
+      const data = await response.json();
+      if (!response.ok || !data?.operators) {
+        throw new Error(data?.error || "Unable to load tour operator names.");
+      }
+      return data.operators;
+    }),
+  );
+  return Object.assign({}, ...results);
+}
+
 async function operatorRequest(user, path, options = {}) {
   if (!operatorApiUrl) {
     throw new Error("VITE_STRIPE_SERVER_URL is not configured for this deployment.");

@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import { useEffect, useState } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import LogoutModal from "../../components/common/LogoutModal.jsx";
 import StaffSidebar from "../../components/staff/StaffSidebar.jsx";
 import WorkspaceHeader from "../../components/common/WorkspaceHeader.jsx";
@@ -49,6 +50,16 @@ const sections = [
   "Pending Tours",
 ];
 
+const sectionPaths = {
+  Dashboard: "dashboard",
+  "Tour Packages": "tour-packages",
+  Departures: "departures",
+  "Booking Requests": "booking-requests",
+  "Modification Requests": "modification-requests",
+  "Earnings & Reports": "earnings-reports",
+  "Pending Tours": "pending-tours",
+};
+
 const initialData = {
   packages: [],
   categories: [],
@@ -57,7 +68,11 @@ const initialData = {
 };
 
 function Staff({ user }) {
-  const [section, setSection] = useState("Dashboard");
+  const location = useLocation();
+  const currentPath = location.pathname.split("/").filter(Boolean).at(-1);
+  const section =
+    Object.entries(sectionPaths).find(([, path]) => path === currentPath)?.[0]
+    || "Dashboard";
   const [data, setData] = useState(initialData);
   const [ready, setReady] = useState([]);
   const [errorMessage, setErrorMessage] = useState("");
@@ -529,7 +544,6 @@ function Staff({ user }) {
       <StaffSidebar
         sections={sections}
         activeSection={section}
-        onSectionChange={setSection}
         onLogout={() => setShowLogoutModal(true)}
       />
       <main className="pl-20 md:pl-64">
@@ -544,48 +558,88 @@ function Staff({ user }) {
             <div className="rounded-2xl border border-[#e3e9e3] bg-white px-6 py-20 text-center text-sm text-[#7a8780]">
               Loading staff workspace...
             </div>
-          ) : section === "Dashboard" ? (
-            <StaffDashboard
-              packages={data.packages}
-              bookings={data.bookings}
-              reviews={data.reviews}
-            />
-          ) : section === "Tour Packages" ? (
-            <StaffTourPackages
-              categories={data.categories}
-              user={user}
-              packages={data.packages}
-              bookings={data.bookings}
-              reviews={data.reviews}
-              onCreatePackage={createPackage}
-              onUpdatePackage={updatePackage}
-              onDeletePackage={removePackage}
-            />
-          ) : section === "Departures" ? (
-            <StaffDepartures
-              packages={data.packages}
-              bookings={data.bookings}
-              onSaveDeparture={updateDeparture}
-              onSetDepartureStatus={updateDepartureStatus}
-              onRequestDepartureChange={submitDepartureChange}
-            />
-          ) : section === "Booking Requests" ? (
-            <StaffBookingRequests bookings={data.bookings} onStatusChange={updateBookingStatus} updatingBookingId={updatingBookingId} />
-          ) : section === "Modification Requests" ? (
-            <StaffModificationRequests
-              packages={data.packages}
-              bookings={data.bookings}
-              onReview={reviewModificationRequest}
-              updatingBookingId={updatingBookingId}
-            />
-          ) : section === "Earnings & Reports" ? (
-            <StaffEarningsReports
-              packages={data.packages}
-              bookings={data.bookings}
-            />
-          ) : section === "Pending Tours" ? (
-            <StaffPendingTours packages={data.packages} bookings={data.bookings} />
-          ) : null}
+          ) : (
+            <Routes>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route
+                path={sectionPaths.Dashboard}
+                element={
+                  <StaffDashboard
+                    packages={data.packages}
+                    bookings={data.bookings}
+                    reviews={data.reviews}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Tour Packages"]}
+                element={
+                  <StaffTourPackages
+                    categories={data.categories}
+                    user={user}
+                    packages={data.packages}
+                    bookings={data.bookings}
+                    reviews={data.reviews}
+                    onCreatePackage={createPackage}
+                    onUpdatePackage={updatePackage}
+                    onDeletePackage={removePackage}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths.Departures}
+                element={
+                  <StaffDepartures
+                    packages={data.packages}
+                    bookings={data.bookings}
+                    onSaveDeparture={updateDeparture}
+                    onSetDepartureStatus={updateDepartureStatus}
+                    onRequestDepartureChange={submitDepartureChange}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Booking Requests"]}
+                element={
+                  <StaffBookingRequests
+                    bookings={data.bookings}
+                    onStatusChange={updateBookingStatus}
+                    updatingBookingId={updatingBookingId}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Modification Requests"]}
+                element={
+                  <StaffModificationRequests
+                    packages={data.packages}
+                    bookings={data.bookings}
+                    onReview={reviewModificationRequest}
+                    updatingBookingId={updatingBookingId}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Earnings & Reports"]}
+                element={
+                  <StaffEarningsReports
+                    packages={data.packages}
+                    bookings={data.bookings}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Pending Tours"]}
+                element={
+                  <StaffPendingTours
+                    packages={data.packages}
+                    bookings={data.bookings}
+                  />
+                }
+              />
+              <Route path="*" element={<Navigate to="dashboard" replace />} />
+            </Routes>
+          )}
         </div>
       </main>
       {showLogoutModal && (

@@ -59,3 +59,62 @@ export async function submitTourReview(user, bookingId, rating, comment) {
   }
   return data;
 }
+
+export async function getReviewHelpfulVotes(user, reviewIds) {
+  if (!stripeServerUrl) {
+    throw new Error("VITE_STRIPE_SERVER_URL is not configured for this deployment.");
+  }
+  if (!reviewIds.length) return {};
+  const idToken = await user.getIdToken();
+  let response;
+  try {
+    response = await fetch(`${stripeServerUrl}/api/customer/reviews/helpful-votes`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ reviewIds }),
+    });
+  } catch (error) {
+    throw new Error(
+      `Unable to reach the application server at ${stripeServerUrl}. Check that the Express server is running and VITE_STRIPE_SERVER_URL points to it.`,
+      { cause: error },
+    );
+  }
+  const data = await response.json();
+  if (!response.ok || !data?.votes) {
+    throw new Error(data?.error || "Unable to load helpful votes.");
+  }
+  return data.votes;
+}
+
+export async function toggleReviewHelpfulVote(user, reviewId) {
+  if (!stripeServerUrl) {
+    throw new Error("VITE_STRIPE_SERVER_URL is not configured for this deployment.");
+  }
+  const idToken = await user.getIdToken();
+  let response;
+  try {
+    response = await fetch(
+      `${stripeServerUrl}/api/customer/reviews/${encodeURIComponent(reviewId)}/helpful`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+      },
+    );
+  } catch (error) {
+    throw new Error(
+      `Unable to reach the application server at ${stripeServerUrl}. Check that the Express server is running and VITE_STRIPE_SERVER_URL points to it.`,
+      { cause: error },
+    );
+  }
+  const data = await response.json();
+  if (!response.ok || data?.updated !== true) {
+    throw new Error(data?.error || "Unable to update your helpful vote.");
+  }
+  return data;
+}

@@ -7,7 +7,7 @@ import { peso } from "../../utils/formatters.js";
 export function Sales({
   bookings,
   title = "Sales & Earnings",
-  description = "Sales & Earnings generated from confirmed bookings",
+  description = "Sales & Earnings generated from confirmed and completed bookings",
 }) {
   const [period, setPeriod] = useState("month");
   const [selectedDate, setSelectedDate] = useState(() =>
@@ -72,7 +72,10 @@ export function Sales({
   const sales = useMemo(() => {
     const transactions = bookings
       .filter(
-        (booking) => String(booking.status || "").toLowerCase() === "confirmed",
+        (booking) =>
+          ["confirmed", "completed"].includes(
+            String(booking.status || "").toLowerCase(),
+          ),
       )
       .map((booking) => ({ booking, bookingDate: getBookingDate(booking) }))
       .filter(
@@ -170,7 +173,7 @@ export function Sales({
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-base font-bold">Sales history</h3>
           <p className="text-xs text-[#7a8780]">
-            {sales.transactions.length} confirmed{" "}
+            {sales.transactions.length} confirmed or completed{" "}
             {sales.transactions.length === 1 ? "booking" : "bookings"} · amounts
             shown here make up the {periodLabel.toLowerCase()} total
           </p>

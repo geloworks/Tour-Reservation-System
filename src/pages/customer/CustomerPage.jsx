@@ -20,14 +20,15 @@ import TourGallery from "../../components/customer/TourGallery.jsx";
 import TourList from "../../components/customer/TourList.jsx";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { auth, db } from "../../services/firebase/firebase.js";
+import {
+  getReviewHelpfulVotes,
+  toggleReviewHelpfulVote,
+} from "../../services/stripePayments.js";
+import { getPublicOperatorNames } from "../../services/operatorApplications.js";
 import { peso } from "../../utils/formatters.js";
+import { getItinerarySchedule } from "../../utils/itinerary.js";
 import { notifySuccess } from "../../utils/notifications.js";
 import { calculatePackageTotal, getPackageStartingPrice } from "../../utils/packagePricing.js";
-import {
-  getNearbyPlaces,
-  getPlaceDetails,
-  searchPlacesByName,
-} from "../../services/places/opentripmap.js";
 
 function reviewDate(review) {
   return review.createdAt?.toDate?.() || new Date(review.createdAt || 0);
@@ -64,6 +65,7 @@ function Customer() {
   const isTourPage = pathname.startsWith("/tour/");
   const [savedTours, setSavedTours] = useState([]);
   const [firestoreTours, setFirestoreTours] = useState([]);
+  const [operatorNames, setOperatorNames] = useState({});
   const [isLoadingTours, setIsLoadingTours] = useState(true);
   const [user, setUser] = useState(null);
   const [customerBookingSnapshot, setCustomerBookingSnapshot] = useState({
@@ -77,12 +79,13 @@ function Customer() {
   const [tourReviews, setTourReviews] = useState([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
   const [reviewError, setReviewError] = useState("");
+  const [helpfulVotes, setHelpfulVotes] = useState({});
+  const [helpfulVotePending, setHelpfulVotePending] = useState({});
+  const [helpfulVoteErrors, setHelpfulVoteErrors] = useState({});
+  const [helpfulVoteLoadError, setHelpfulVoteLoadError] = useState("");
   const [reportingReviewId, setReportingReviewId] = useState(null);
   const [reportedReviewIds, setReportedReviewIds] = useState([]);
   const [reviewReportMessage, setReviewReportMessage] = useState("");
-  const [placeDetails, setPlaceDetails] = useState(null);
-  const [isLoadingPlaceDetails, setIsLoadingPlaceDetails] = useState(false);
-  const [placeDetailsError, setPlaceDetailsError] = useState("");
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const isLoadingCustomerBookings = Boolean(
     user && customerBookingSnapshot.userId !== user.uid,
@@ -105,6 +108,38 @@ function Customer() {
     ),
     [firestoreTours, today],
   );
+  const operatorIds = useMemo(
+    () => [...new Set(publicTours.map((tour) =>
+      tour.assignedOperatorId
+      || (tour.createdByRole === "admin" ? "" : tour.createdBy),
+    ).filter(Boolean))],
+    [publicTours],
+  );
+  const toursWithOperatorNames = useMemo(
+    () => publicTours.map((tour) => {
+      const operatorId = tour.assignedOperatorId
+        || (tour.createdByRole === "admin" ? "" : tour.createdBy);
+      return {
+        ...tour,
+        operatorDisplayName: operatorNames[operatorId] || "",
+      };
+    }),
+    [operatorNames, publicTours],
+  );
+
+  useEffect(() => {
+    let isCurrent = true;
+    getPublicOperatorNames(operatorIds)
+      .then((names) => {
+        if (isCurrent) setOperatorNames(names);
+      })
+      .catch((error) => {
+        console.error("Unable to load public tour operator names:", error);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [operatorIds]);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -192,6 +227,66 @@ function Customer() {
     );
   }, [detailsTour?.id]);
 
+  useEffect(() => {
+    if (!user || !tourReviews.length) {
+      setHelpfulVotes({});
+      setHelpfulVoteLoadError("");
+      return undefined;
+    }
+
+    let isCurrent = true;
+    setHelpfulVoteLoadError("");
+    getReviewHelpfulVotes(user, tourReviews.map((review) => review.id))
+      .then((votes) => {
+        if (isCurrent) setHelpfulVotes(votes);
+      })
+      .catch((error) => {
+        console.error("Unable to load helpful votes:", error);
+        if (isCurrent) {
+          setHelpfulVoteLoadError("Your helpful vote status could not be loaded.");
+        }
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [tourReviews, user]);
+
+  async function toggleHelpfulVote(review) {
+    if (!user) {
+      window.dispatchEvent(
+        new CustomEvent("open-auth", { detail: { mode: "login" } }),
+      );
+      return;
+    }
+    setHelpfulVotePending((current) => ({ ...current, [review.id]: true }));
+    setHelpfulVoteErrors((current) => ({ ...current, [review.id]: "" }));
+    try {
+      const result = await toggleReviewHelpfulVote(user, review.id);
+      setHelpfulVotes((current) => ({
+        ...current,
+        [review.id]: result.helpful,
+      }));
+      setTourReviews((current) =>
+        current.map((item) =>
+          item.id === review.id
+            ? { ...item, helpfulCount: result.helpfulCount }
+            : item,
+        ),
+      );
+    } catch (error) {
+      console.error("Unable to update helpful vote:", error);
+      setHelpfulVoteErrors((current) => ({
+        ...current,
+        [review.id]: error.message || "Unable to update your vote.",
+      }));
+    } finally {
+      setHelpfulVotePending((current) => ({
+        ...current,
+        [review.id]: false,
+      }));
+    }
+  }
+
   async function reportReview(review) {
     if (!user) {
       window.dispatchEvent(
@@ -234,72 +329,9 @@ function Customer() {
       return;
     }
     if (isLoadingTours) return;
-    const tour = publicTours.find((item) => item.id === tourId);
+    const tour = toursWithOperatorNames.find((item) => item.id === tourId);
     setDetailsTour(tour || null);
-  }, [isTourPage, isLoadingTours, tourId, publicTours]);
-
-  useEffect(() => {
-    if (!detailsTour?.place && !detailsTour?.name) {
-      setPlaceDetails(null);
-      return undefined;
-    }
-
-    let isCurrent = true;
-    setIsLoadingPlaceDetails(true);
-    setPlaceDetailsError("");
-    setPlaceDetails(null);
-
-    const storedLatitude = Number(detailsTour.latitude);
-    const storedLongitude = Number(detailsTour.longitude);
-    const hasStoredCoordinates =
-      Number.isFinite(storedLatitude) && Number.isFinite(storedLongitude);
-
-    searchPlacesByName(detailsTour.place || detailsTour.name)
-      .then(async (places) => {
-        const namedPlace = places.find((item) => item.xid);
-        if (namedPlace?.xid) {
-          return getPlaceDetails(namedPlace.xid);
-        }
-        const searchedPoint = places.find(
-          (item) => Number.isFinite(Number(item.point?.lat)) && Number.isFinite(Number(item.point?.lon)),
-        )?.point;
-        const latitude = hasStoredCoordinates ? storedLatitude : Number(searchedPoint?.lat);
-        const longitude = hasStoredCoordinates ? storedLongitude : Number(searchedPoint?.lon);
-        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-          throw new Error("OpenTripMap did not return coordinates for this place.");
-        }
-        const nearbyPlaces = await getNearbyPlaces({
-          latitude,
-          longitude,
-          radius: 5000,
-          limit: 10,
-        });
-        const nearbyPlace = nearbyPlaces.find((item) => item.xid);
-        if (!nearbyPlace?.xid) {
-          throw new Error("OpenTripMap did not return a details ID for this place.");
-        }
-        return getPlaceDetails(nearbyPlace.xid);
-      })
-      .then((details) => {
-        if (isCurrent) setPlaceDetails(details);
-      })
-      .catch((error) => {
-        console.error("Unable to load API details for tour place:", error);
-        if (isCurrent) setPlaceDetailsError("Place information is unavailable right now.");
-      })
-      .finally(() => {
-        if (isCurrent) setIsLoadingPlaceDetails(false);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [
-    detailsTour?.place,
-    detailsTour?.name,
-    detailsTour?.latitude,
-    detailsTour?.longitude,
-  ]);
+  }, [isTourPage, isLoadingTours, tourId, toursWithOperatorNames]);
 
   function handleViewDetails(tour) {
     navigate(`/tour/${tour.id}`);
@@ -434,7 +466,7 @@ function Customer() {
   const reviewAverage = tourReviews.length
     ? tourReviews.reduce((total, review) => total + Number(review.rating), 0) / tourReviews.length
     : Number(detailsTour?.rating);
-  const apiPlaceRating = Number(placeDetails?.rate ?? placeDetails?.rating);
+  const operatorDisplayName = detailsTour?.operatorDisplayName || "";
   const existingDepartureBooking = bookingTour
     ? customerBookings.find((booking) =>
       isActiveBookingForDeparture(booking, bookingTour),
@@ -473,7 +505,7 @@ function Customer() {
           ) : null
         ) : isTripsPage ? (
           <AllTrips
-            tours={publicTours}
+            tours={toursWithOperatorNames}
             isLoading={isLoadingTours}
             savedTours={savedTours}
             isOwnedByCurrentUser={isOwnedByCurrentUser}
@@ -487,7 +519,7 @@ function Customer() {
           <>
             <Hero />
             <TourList
-              tours={publicTours}
+              tours={toursWithOperatorNames}
               isLoading={isLoadingTours}
               savedTours={savedTours}
               isOwnedByCurrentUser={isOwnedByCurrentUser}
@@ -540,6 +572,14 @@ function Customer() {
                   <Icon name="pin" size={16} className="text-[#71866f]" />
                   {detailsTour.place}
                 </p>
+                {operatorDisplayName && (
+                  <p className="mt-2 text-sm text-[#59635b]">
+                    Operated by{" "}
+                    <span className="font-semibold">
+                      {operatorDisplayName}
+                    </span>
+                  </p>
+                )}
               </div>
             </div>
             {isTourPage && (
@@ -568,7 +608,7 @@ function Customer() {
                           {stop.notes && <span className="mt-1 block text-xs text-[#7a7b75]">{stop.notes}</span>}
                         </span>
                         <span className="shrink-0 text-xs text-[#7a7b75]">
-                          {stop.duration || [stop.hours ? `${stop.hours}h` : "", stop.minutes ? `${stop.minutes}m` : ""].filter(Boolean).join(" ")}
+                          {getItinerarySchedule(stop)}
                         </span>
                       </li>
                     ))}
@@ -605,26 +645,7 @@ function Customer() {
                       </p>
                     </div>
                   )}
-                  <div className="text-left sm:text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8a6838]">
-                      Place rating
-                    </p>
-                    {isLoadingPlaceDetails ? (
-                      <p className="mt-1 text-sm text-[#7a7b75]" role="status">Loading...</p>
-                    ) : Number.isFinite(apiPlaceRating) ? (
-                      <p className="mt-1 text-xl font-semibold text-[#315b47]">
-                        {apiPlaceRating.toFixed(1)} <span className="text-[#c49555]">★</span>
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-xs text-[#7a7b75]">Not available</p>
-                    )}
-                  </div>
                 </div>
-                {!isLoadingPlaceDetails && placeDetailsError && (
-                  <p className="mt-4 rounded-lg bg-[#fff0ec] px-3 py-2 text-sm text-[#a13e2b]">
-                    {placeDetailsError}
-                  </p>
-                )}
                 {isLoadingReviews && (
                   <p className="mt-4 text-sm text-[#7a7b75]" role="status">
                     Loading reviews...
@@ -638,6 +659,11 @@ function Customer() {
                 {!isLoadingReviews && !reviewError && !tourReviews.length && (
                   <p className="mt-4 text-sm text-[#7a7b75]">
                     No customer reviews have been posted for this trip yet.
+                  </p>
+                )}
+                {helpfulVoteLoadError && (
+                  <p role="status" className="mt-4 text-xs text-[#a13e2b]">
+                    {helpfulVoteLoadError}
                   </p>
                 )}
                 {!isLoadingReviews && tourReviews.length > 0 && (
@@ -657,6 +683,50 @@ function Customer() {
                             {review.comment}
                           </p>
                         )}
+                        <div className="mt-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleHelpfulVote(review)}
+                            disabled={
+                              helpfulVotePending[review.id]
+                              || (user && review.userId === user.uid)
+                            }
+                            aria-pressed={Boolean(helpfulVotes[review.id])}
+                            title={
+                              user && review.userId === user.uid
+                                ? "You cannot vote on your own review."
+                                : undefined
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                              helpfulVotes[review.id]
+                                ? "border-[#315b47] bg-[#edf5ee] text-[#315b47]"
+                                : "border-[#dfe7df] text-[#718078] hover:bg-[#f5f8f4]"
+                            }`}
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="h-4 w-4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                            >
+                              <path
+                                d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a3 3 0 0 1 3 3l-1.5 6a3 3 0 0 1-3 2H7"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            {helpfulVotePending[review.id]
+                              ? "Saving..."
+                              : `Helpful · ${Math.max(0, Number(review.helpfulCount) || 0)}`}
+                          </button>
+                          {helpfulVoteErrors[review.id] && (
+                            <p role="status" className="mt-2 text-xs text-[#a13e2b]">
+                              {helpfulVoteErrors[review.id]}
+                            </p>
+                          )}
+                        </div>
                         {user && (
                           <div className="mt-3">
                             {reportedReviewIds.includes(review.id) ? (

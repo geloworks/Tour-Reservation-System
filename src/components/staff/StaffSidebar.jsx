@@ -11,6 +11,16 @@ import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import logo from "../../assets/logo-128.jpg";
 
+const sectionRoutes = {
+  Dashboard: "dashboard",
+  "Tour Packages": "tour-packages",
+  Departures: "departures",
+  "Booking Requests": "booking-requests",
+  "Modification Requests": "modification-requests",
+  "Earnings & Reports": "earnings-reports",
+  "Pending Tours": "pending-tours",
+};
+
 const sectionIcons = {
   Dashboard: DashboardOutlinedIcon,
   "Tour Packages": MapOutlinedIcon,
@@ -21,7 +31,7 @@ const sectionIcons = {
   "Pending Tours": FactCheckOutlinedIcon,
 };
 
-function StaffSidebar({ sections, activeSection, onSectionChange, onLogout }) {
+function StaffSidebar({ sections, activeSection, onLogout }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[#e3e9e3] bg-white md:w-64">
       <div className="flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
@@ -47,10 +57,9 @@ function StaffSidebar({ sections, activeSection, onSectionChange, onLogout }) {
       </p>
       <nav className="space-y-1 px-3">
         {sections.map((item) => (
-          <button
+          <Link
             key={item}
-            type="button"
-            onClick={() => onSectionChange(item)}
+            to={`/staff/${sectionRoutes[item]}`}
             aria-label={item}
             aria-current={activeSection === item ? "page" : undefined}
             className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${activeSection === item ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
@@ -64,7 +73,7 @@ function StaffSidebar({ sections, activeSection, onSectionChange, onLogout }) {
               })()}
             </span>
             <span className="hidden md:inline">{item}</span>
-          </button>
+          </Link>
         ))}
       </nav>
       <div className="mt-auto border-t border-[#e3e9e3] p-4 text-center md:text-left">

@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { DeleteConfirmModal, Empty, Modal, Panel, UserForm } from "./AdminShared.jsx";
-import { isOperatorRole } from "../../utils/adminUtils.js";
+import {
+  getUserDisplayName,
+  isOperatorRole,
+} from "../../utils/adminUtils.js";
 import { auth } from "../../services/firebase/firebase.js";
 
 
@@ -31,7 +34,7 @@ export function Users({
   const activeUsers = travelerUsers.filter((user) => user.status !== "Archived");
   const archivedUsers = travelerUsers.filter((user) => user.status === "Archived");
   const filteredUsers = activeUsers.filter((user) =>
-    `${user.name || user.displayName} ${user.email} ${user.role} ${user.status}`
+    `${getUserDisplayName(user)} ${user.email} ${user.role} ${user.status}`
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
@@ -70,7 +73,7 @@ export function Users({
             {filteredUsers.map((user) => (
               <tr key={user.id} className="border-b border-[#edf0eb]">
                 <td className="px-5 py-4 font-semibold">
-                  {user.name || user.displayName || "Unnamed user"}
+                  {getUserDisplayName(user) || "Unnamed user"}
                 </td>
                 <td className="px-5 py-4 text-[#718078]">
                   {user.email || "No email"}
@@ -123,7 +126,7 @@ export function Users({
               {archivedUsers.map((user) => (
                 <tr key={user.id} className="border-b border-[#edf0eb]">
                   <td className="px-5 py-4 font-semibold">
-                    {user.name || user.displayName || "Unnamed user"}
+                    {getUserDisplayName(user) || "Unnamed user"}
                   </td>
                   <td className="px-5 py-4 text-[#718078]">
                     {user.email || "No email"}

@@ -12,6 +12,18 @@ import PeopleOutlineIcon from "@mui/icons-material/PeopleOutlineOutlined";
 import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
 import logo from "../../assets/logo-128.jpg";
 
+const sectionRoutes = {
+  Dashboard: "dashboard",
+  "Tour Management": "tour-management",
+  "User Management": "user-management",
+  "Operator Management": "operator-management",
+  Bookings: "bookings",
+  "Schedule Oversight": "schedule-oversight",
+  "Cancellation & Refunds": "cancellation-refunds",
+  Messages: "messages",
+  "Sales & Earnings": "sales-earnings",
+};
+
 const sectionIcons = {
   Dashboard: DashboardOutlinedIcon,
   "Tour Management": MapOutlinedIcon,
@@ -24,7 +36,7 @@ const sectionIcons = {
   "Sales & Earnings": AnalyticsOutlinedIcon,
 };
 
-function AdminSidebar({ sections, activeSection, onSectionChange, onLogout }) {
+function AdminSidebar({ sections, activeSection, onLogout }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[#e3e9e3] bg-white md:w-64">
       <div className="shrink-0 flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
@@ -51,11 +63,11 @@ function AdminSidebar({ sections, activeSection, onSectionChange, onLogout }) {
         </p>
         <nav className="space-y-1 px-3 pb-4">
           {sections.map((item) => (
-            <button
+            <Link
               key={item}
-              type="button"
-              onClick={() => onSectionChange(item)}
+              to={`/admin/${sectionRoutes[item]}`}
               aria-label={item}
+              aria-current={activeSection === item ? "page" : undefined}
               className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${activeSection === item ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
             >
               <span
@@ -67,7 +79,7 @@ function AdminSidebar({ sections, activeSection, onSectionChange, onLogout }) {
                 })()}
               </span>
               <span className="hidden md:inline">{item}</span>
-            </button>
+            </Link>
           ))}
         </nav>
       </div>

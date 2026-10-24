@@ -4,7 +4,9 @@ import {
   getNearbyPlaces,
   searchPlacesByName,
 } from "../../services/places/opentripmap.js";
+import { getUserDisplayName } from "../../utils/adminUtils.js";
 import { peso } from "../../utils/formatters.js";
+import { hasValidItineraryTimeRange } from "../../utils/itinerary.js";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_IMAGE_DATA_LENGTH = 140000;
@@ -14,7 +16,14 @@ const POLICIES = {
   Moderate: 75,
   Strict: 50,
 };
-const EMPTY_STOP = { day: "1", landmark: "", duration: "", notes: "" };
+const EMPTY_STOP = {
+  day: "1",
+  landmark: "",
+  startTime: "",
+  endTime: "",
+  duration: "",
+  notes: "",
+};
 const LANDMARK_SEARCH_RADIUS_METERS = 100_000;
 const EMPTY_FEE = { name: "", amount: "" };
 
@@ -278,6 +287,8 @@ export default function AdminPackageWizard({
       ? initialPackage.itineraries.map((stop) => ({
           day: String(stop.day ?? "1"),
           landmark: stop.landmark || "",
+          startTime: stop.startTime || "",
+          endTime: stop.endTime || "",
           duration: stop.duration || "",
           notes: stop.notes || "",
         }))
@@ -496,6 +507,9 @@ export default function AdminPackageWizard({
       if (itineraries.some((stop) => !Number.isInteger(Number(stop.day)) || Number(stop.day) < 1 || Number(stop.day) > Number(days))) {
         return `Each stop must be assigned to a day between 1 and ${days}.`;
       }
+      if (itineraries.some((stop) => !hasValidItineraryTimeRange(stop.startTime, stop.endTime))) {
+        return "Enter both a valid start and end time, with the end time after the start time.";
+      }
     }
     if (step === 3) {
       if (!Number.isFinite(Number(adultPrice)) || Number(adultPrice) < 0) return "Enter a valid adult price.";
@@ -529,6 +543,7 @@ export default function AdminPackageWizard({
     const operator = operatorMode
       ? currentOperator
       : operators.find((item) => item.id === operatorId);
+    const operatorDisplayName = getUserDisplayName(operator);
     const basePrice = Number(adultPrice);
     const childBasePrice = Number(childPrice || adultPrice);
     const totalFees = fees.reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
@@ -559,14 +574,18 @@ export default function AdminPackageWizard({
         ...(operator
           ? {
               assignedOperatorId: operator.id,
-              assignedOperatorName: operator.name || operator.displayName || operator.email,
+              assignedOperatorName: operatorDisplayName.includes("@")
+                ? ""
+                : operatorDisplayName,
             }
           : {}),
         ...(!operatorMode ? { createdByRole: "admin" } : {}),
         itineraries: itineraries.map((stop) => ({
           day: Number(stop.day),
           landmark: stop.landmark.trim(),
-          duration: stop.duration.trim(),
+          startTime: stop.startTime,
+          endTime: stop.endTime,
+          duration: stop.startTime && stop.endTime ? "" : stop.duration.trim(),
           notes: stop.notes.trim(),
         })),
         inclusions,
@@ -688,12 +707,12 @@ export default function AdminPackageWizard({
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="font-semibold">Itinerary stops</h3>
-                  <p className="mt-1 text-xs text-[#718078]">Add the activities in order and assign each to a day.</p>
+                  <p className="mt-1 text-xs text-[#718078]">Add activities in order, assign each to a day, and optionally set the start and end times.</p>
                 </div>
                 <button type="button" onClick={() => setItineraries((current) => [...current, { ...EMPTY_STOP }])} className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47]">Add stop</button>
               </div>
               {itineraries.map((stop, index) => (
-                <div key={index} className="grid gap-3 rounded-xl border border-[#e3e9e3] bg-white p-4 sm:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                <div key={index} className="grid gap-3 rounded-xl border border-[#e3e9e3] bg-white p-4 sm:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
                   <label className={labelClass}>Day
                     <input type="number" min="1" max={days || 1} value={stop.day} onChange={(event) => updateStop(index, "day", event.target.value)} className={inputClass} />
                   </label>
@@ -752,9 +771,19 @@ export default function AdminPackageWizard({
                         : "Select a package place to get nearby landmark suggestions."}
                     </span>
                   </div>
-                  <label className={labelClass}>Time or duration at stop
-                    <input value={stop.duration} onChange={(event) => updateStop(index, "duration", event.target.value)} placeholder="e.g. 9:00 AM · 2 hours" className={inputClass} />
-                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className={labelClass}>Start time
+                      <input type="time" value={stop.startTime} onChange={(event) => updateStop(index, "startTime", event.target.value)} className={inputClass} />
+                    </label>
+                    <label className={labelClass}>End time
+                      <input type="time" value={stop.endTime} onChange={(event) => updateStop(index, "endTime", event.target.value)} className={inputClass} />
+                    </label>
+                    {stop.duration && !stop.startTime && !stop.endTime && (
+                      <p className="col-span-2 text-[10px] font-normal text-[#718078]">
+                        Previously saved schedule: {stop.duration}
+                      </p>
+                    )}
+                  </div>
                   <button type="button" onClick={() => setItineraries((current) => current.filter((_, stopIndex) => stopIndex !== index))} disabled={itineraries.length === 1} className="self-end rounded-lg px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:opacity-40">Remove</button>
                   <label className={`${labelClass} sm:col-span-4`}>Optional notes
                     <input value={stop.notes} onChange={(event) => updateStop(index, "notes", event.target.value)} maxLength={300} className={inputClass} />

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import AdminSidebar from "../../components/admin/AdminSidebar.jsx";
 import { AdminLoading, Messages } from "../../components/admin/AdminContent.jsx";
@@ -33,8 +34,24 @@ const sections = [
   "Sales & Earnings",
 ];
 
+const sectionPaths = {
+  Dashboard: "dashboard",
+  "Tour Management": "tour-management",
+  "User Management": "user-management",
+  "Operator Management": "operator-management",
+  Bookings: "bookings",
+  "Schedule Oversight": "schedule-oversight",
+  "Cancellation & Refunds": "cancellation-refunds",
+  Messages: "messages",
+  "Sales & Earnings": "sales-earnings",
+};
+
 function Admin() {
-  const [section, setSection] = useState("Dashboard");
+  const location = useLocation();
+  const currentPath = location.pathname.split("/").filter(Boolean).at(-1);
+  const section =
+    Object.entries(sectionPaths).find(([, path]) => path === currentPath)?.[0]
+    || "Dashboard";
   const {
     data,
     errorMessage,
@@ -83,7 +100,11 @@ function Admin() {
   }
 
   const earnings = data.bookings
-    .filter((booking) => booking.status === "Confirmed")
+    .filter((booking) =>
+      ["confirmed", "completed"].includes(
+        String(booking.status || "").toLowerCase(),
+      ),
+    )
     .reduce((total, booking) => total + Number(booking.amount || 0), 0);
 
   function logAdminActivity(type, description) {
@@ -151,7 +172,6 @@ function Admin() {
       <AdminSidebar
         sections={sections}
         activeSection={section}
-        onSectionChange={setSection}
         onLogout={() => setShowLogoutModal(true)}
       />
       <main className="pl-20 md:pl-64">
@@ -168,79 +188,99 @@ function Admin() {
           {loading ? (
             <AdminLoading />
           ) : (
-            <>
-              {section === "Dashboard" && (
-                <AdminDashboardPage
-                  data={data}
-                  earnings={earnings}
-                />
-              )}
-              {section === "Tour Management" && (
-                <AdminTourManagementPage
-                  data={data}
-                  onCreatePackage={createAdminPackage}
-                  onAddCategory={addTourCategory}
-                  onUpdateCategory={updateTourCategory}
-                  onSetCategoryActive={setTourCategoryActive}
-                  onReviewPackage={reviewTourPackage}
-                  onSetReviewVisibility={setReviewVisibility}
-                  onDeleteReview={removeReview}
-                  onResolveReviewReport={resolveReviewReport}
-                  onDeleteTourPackage={deleteTourPackage}
-                />
-              )}
-              {section === "User Management" && (
-                <AdminUserManagementPage
-                  data={data}
-                  editingUser={editingUser}
-                  setEditingUser={setEditingUser}
-                  saveUser={saveUser}
-                  archiveUser={archiveUser}
-                  unarchiveUser={unarchiveUser}
-                  showModal={showUserModal}
-                  setShowModal={setShowUserModal}
-                />
-              )}
-              {section === "Operator Management" && (
-                <AdminOperatorManagementPage
-                  data={data}
-                  editingUser={editingUser}
-                  setEditingUser={setEditingUser}
-                  saveUser={saveUser}
-                  showModal={showUserModal}
-                  setShowModal={setShowUserModal}
-                  applications={operatorApplications}
-                  applicationsError={operatorApplicationsError}
-                  isLoadingApplications={isLoadingApplications}
-                  updatingUserId={updatingApplicationUserId}
-                  onReviewApplication={reviewApplication}
-                />
-              )}
-              {section === "Bookings" && (
-                <AdminBookingsPage bookings={data.bookings} />
-              )}
-              {section === "Schedule Oversight" && (
-                <AdminScheduleOversightPage
-                  packages={data.tourPackages}
-                  bookings={data.bookings}
-                  onReviewDepartureChange={reviewDepartureChangeRequest}
-                />
-              )}
-              {section === "Cancellation & Refunds" && (
-                <AdminCancellationRefundPage
-                  bookings={data.bookings}
-                  updatingBookingId={updatingApplicationUserId}
-                  onReject={declineCancellationRequest}
-                  onRefund={approveCancellationAndRefund}
-                />
-              )}
-              {section === "Messages" && (
-                <Messages messages={data.contactMessages} />
-              )}
-              {section === "Sales & Earnings" && (
-                <AdminSalesPage bookings={data.bookings} earnings={earnings} />
-              )}
-            </>
+            <Routes>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route
+                path={sectionPaths.Dashboard}
+                element={<AdminDashboardPage data={data} earnings={earnings} />}
+              />
+              <Route
+                path={sectionPaths["Tour Management"]}
+                element={
+                  <AdminTourManagementPage
+                    data={data}
+                    onCreatePackage={createAdminPackage}
+                    onAddCategory={addTourCategory}
+                    onUpdateCategory={updateTourCategory}
+                    onSetCategoryActive={setTourCategoryActive}
+                    onReviewPackage={reviewTourPackage}
+                    onSetReviewVisibility={setReviewVisibility}
+                    onDeleteReview={removeReview}
+                    onResolveReviewReport={resolveReviewReport}
+                    onDeleteTourPackage={deleteTourPackage}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["User Management"]}
+                element={
+                  <AdminUserManagementPage
+                    data={data}
+                    editingUser={editingUser}
+                    setEditingUser={setEditingUser}
+                    saveUser={saveUser}
+                    archiveUser={archiveUser}
+                    unarchiveUser={unarchiveUser}
+                    showModal={showUserModal}
+                    setShowModal={setShowUserModal}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Operator Management"]}
+                element={
+                  <AdminOperatorManagementPage
+                    data={data}
+                    editingUser={editingUser}
+                    setEditingUser={setEditingUser}
+                    saveUser={saveUser}
+                    showModal={showUserModal}
+                    setShowModal={setShowUserModal}
+                    applications={operatorApplications}
+                    applicationsError={operatorApplicationsError}
+                    isLoadingApplications={isLoadingApplications}
+                    updatingUserId={updatingApplicationUserId}
+                    onReviewApplication={reviewApplication}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths.Bookings}
+                element={<AdminBookingsPage bookings={data.bookings} />}
+              />
+              <Route
+                path={sectionPaths["Schedule Oversight"]}
+                element={
+                  <AdminScheduleOversightPage
+                    packages={data.tourPackages}
+                    bookings={data.bookings}
+                    onReviewDepartureChange={reviewDepartureChangeRequest}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Cancellation & Refunds"]}
+                element={
+                  <AdminCancellationRefundPage
+                    bookings={data.bookings}
+                    updatingBookingId={updatingApplicationUserId}
+                    onReject={declineCancellationRequest}
+                    onRefund={approveCancellationAndRefund}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths.Messages}
+                element={<Messages messages={data.contactMessages} />}
+              />
+              <Route
+                path={sectionPaths["Sales & Earnings"]}
+                element={
+                  <AdminSalesPage bookings={data.bookings} earnings={earnings} />
+                }
+              />
+              <Route path="*" element={<Navigate to="dashboard" replace />} />
+            </Routes>
           )}
         </div>
       </main>

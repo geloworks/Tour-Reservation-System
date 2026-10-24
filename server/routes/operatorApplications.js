@@ -27,6 +27,48 @@ function createOperatorApplicationsRouter({
 }) {
   const router = express.Router();
 
+  router.get("/api/public/operators", async (request, response) => {
+    const operatorIds = String(request.query.ids || "")
+      .split(",")
+      .filter(Boolean);
+    if (
+      !operatorIds.length
+      || operatorIds.length > 100
+      || operatorIds.some((userId) => !/^[A-Za-z0-9_-]{1,128}$/.test(userId))
+    ) {
+      return response.status(400).json({ error: "Invalid operator list." });
+    }
+
+    try {
+      const entries = await Promise.all(
+        [...new Set(operatorIds)].map(async (userId) => {
+          const profile = await db.collection("users").doc(userId).get();
+          if (!profile.exists) return [userId, ""];
+
+          const data = profile.data();
+          const role = normalizeRole(data.role);
+          if (!["staff", "operator", "tour operator", "tour_operator"].includes(role)) {
+            return [userId, ""];
+          }
+
+          const structuredName = [data.firstName, data.lastName]
+            .map((part) => String(part || "").trim())
+            .filter(Boolean)
+            .join(" ");
+          const fallbackName = String(data.name || data.displayName || "").trim();
+          const name = structuredName || fallbackName;
+          return [userId, name.includes("@") ? "" : name];
+        }),
+      );
+      return response.json({ operators: Object.fromEntries(entries) });
+    } catch (error) {
+      console.error("Unable to load public operator names:", error);
+      return response.status(500).json({
+        error: "Unable to load tour operator names.",
+      });
+    }
+  });
+
   async function requireAdmin(request, response, next) {
     try {
       const tokenRole = normalizeRole(request.firebaseUser.role);

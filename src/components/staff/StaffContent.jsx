@@ -4,6 +4,9 @@ import { Sales } from "../admin/AdminContent.jsx";
 import { Modal } from "../admin/AdminShared.jsx";
 import { getNearbyPlaces } from "../../services/places/opentripmap.js";
 import { peso } from "../../utils/formatters.js";
+import {
+  hasValidItineraryTimeRange,
+} from "../../utils/itinerary.js";
 import { calculatePackageTotal } from "../../utils/packagePricing.js";
 import ConfirmActionModal from "../common/ConfirmActionModal.jsx";
 
@@ -146,8 +149,9 @@ function getOperatorRevenueBookings(packages, bookings) {
   const packageIds = new Set(packages.map((tourPackage) => tourPackage.id));
   return bookings.filter((booking) => {
     const packageId = booking.packageId || booking.tourId;
+    const bookingStatus = String(booking.status || "").toLowerCase();
     return packageIds.has(packageId)
-      && String(booking.status || "").toLowerCase() === "confirmed"
+      && ["confirmed", "completed"].includes(bookingStatus)
       && booking.paymentStatus === "Paid";
   });
 }
@@ -191,7 +195,7 @@ export function StaffEarningsReports({ packages, bookings }) {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          ["Confirmed booking revenue", peso.format(totalRevenue)],
+          ["Completed and confirmed revenue", peso.format(totalRevenue)],
           ["Paid bookings", confirmedPaidBookings.length],
           ["Travelers", totalTravelers],
         ].map(([label, value]) => (
@@ -208,14 +212,14 @@ export function StaffEarningsReports({ packages, bookings }) {
       <Sales
         bookings={confirmedPaidBookings}
         title="Earnings report"
-        description="Revenue from your confirmed, paid bookings. Amounts are before platform commissions or payout adjustments."
+        description="Revenue from your confirmed or completed, paid bookings. Amounts are before platform commissions or payout adjustments."
       />
 
       <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
         <div className="border-b border-[#edf0eb] p-5 sm:p-6">
           <h2 className="text-base font-semibold">Revenue by tour package</h2>
           <p className="mt-1 text-sm text-[#7a8780]">
-            All-time totals for confirmed, paid bookings.
+            All-time totals for confirmed or completed, paid bookings.
           </p>
         </div>
         {packageReports.length ? (
@@ -245,7 +249,7 @@ export function StaffEarningsReports({ packages, bookings }) {
           </div>
         ) : (
           <EmptyState>
-            Confirmed, paid bookings will appear here when available.
+            Confirmed or completed, paid bookings will appear here when available.
           </EmptyState>
         )}
       </section>
@@ -445,13 +449,14 @@ export function StaffDepartures({
             </thead>
             <tbody>
               {activePackages.map((tourPackage) => {
-                const date = draftDates[tourPackage.id] ?? String(tourPackage.date || "").slice(0, 10);
+                const savedDate = String(tourPackage.date || "").slice(0, 10);
+                const date = draftDates[tourPackage.id] ?? savedDate;
                 const departureBookings = getDepartureBookings(
                   tourPackage.id,
                   date,
                 );
                 const bookingCount = departureBookings.length;
-                const hasChanged = date !== String(tourPackage.date || "").slice(0, 10);
+                const hasChanged = date !== savedDate;
                 const unavailable = ["Archived", "Rejected", "Cancelled"].includes(tourPackage.status);
                 const locked = bookingCount > 0;
                 const saving = savingPackageId === tourPackage.id;
@@ -572,7 +577,7 @@ export function StaffDepartures({
                             Clear
                           </button>
                         )}
-                        {date && !unavailable && (
+                        {savedDate && !unavailable && (
                           <button
                             type="button"
                             disabled={saving || tourPackage.departureChangeRequest?.status === "Requested"}
@@ -1116,10 +1121,21 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
           landmark: item.landmark || "",
           hours: String(item.hours ?? ""),
           minutes: String(item.minutes ?? ""),
+          startTime: item.startTime || "",
+          endTime: item.endTime || "",
           duration: item.duration || "",
           notes: item.notes || "",
         }))
-      : [{ day: "1", landmark: "", hours: "", minutes: "", duration: "", notes: "" }],
+      : [{
+          day: "1",
+          landmark: "",
+          hours: "",
+          minutes: "",
+          startTime: "",
+          endTime: "",
+          duration: "",
+          notes: "",
+        }],
   );
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [placesLoading, setPlacesLoading] = useState(false);
@@ -1196,24 +1212,8 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
       setError("Enter a landmark for every itinerary stop.");
       return;
     }
-    if (itineraries.some((item) => {
-      const hours = Number(item.hours || 0);
-      const minutes = Number(item.minutes || 0);
-      return item.duration
-        ? false
-        : !Number.isInteger(hours) || hours < 0
-          || !Number.isInteger(minutes) || minutes < 0 || minutes > 59
-          || hours + minutes === 0;
-    })) {
-      setError("Each stop needs a valid duration; hours must be whole numbers and minutes must be from 0 to 59.");
-      return;
-    }
-    const totalMinutes = itineraries.reduce(
-      (total, item) => total + Number(item.hours || 0) * 60 + Number(item.minutes || 0),
-      0,
-    );
-    if (totalMinutes > days * 24 * 60) {
-      setError(`Total itinerary time cannot exceed ${days} days (${days * 24} hours).`);
+    if (itineraries.some((item) => !hasValidItineraryTimeRange(item.startTime, item.endTime))) {
+      setError("Enter both a valid start and end time, with the end time after the start time.");
       return;
     }
 
@@ -1229,9 +1229,11 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
         itineraries: itineraries.map((item) => ({
           day: Number(item.day || 1),
           landmark: item.landmark.trim(),
-          hours: Number(item.hours || 0),
-          minutes: Number(item.minutes || 0),
-          duration: item.duration || "",
+          hours: item.startTime && item.endTime ? 0 : Number(item.hours || 0),
+          minutes: item.startTime && item.endTime ? 0 : Number(item.minutes || 0),
+          startTime: item.startTime,
+          endTime: item.endTime,
+          duration: item.startTime && item.endTime ? "" : item.duration || "",
           notes: item.notes || "",
         })),
       });
@@ -1291,7 +1293,7 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <h3 className="font-semibold">Itinerary</h3>
-                <p className="mt-1 text-xs text-[#7a8780]">Add landmarks and time planned at each stop.</p>
+                <p className="mt-1 text-xs text-[#7a8780]">Add landmarks and optional start and end times for each stop.</p>
               </div>
               <button type="button" onClick={() => setItineraries((current) => [...current, { landmark: "", hours: "", minutes: "" }])} className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47]">
                 Add stop
@@ -1299,7 +1301,7 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
             </div>
             <div className="space-y-3">
               {itineraries.map((item, index) => (
-                <div key={index} className="grid gap-2 rounded-xl border border-[#e3e9e3] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_auto] sm:items-end">
+                <div key={index} className="grid gap-2 rounded-xl border border-[#e3e9e3] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.7fr)_minmax(8rem,0.7fr)_auto] sm:items-end">
                   <div className="relative">
                     <label className="text-[11px] font-semibold text-[#59675e]">
                       Landmark
@@ -1352,14 +1354,19 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
                     )}
                   </div>
                   <label className="text-[11px] font-semibold text-[#59675e]">
-                    Hours
-                    <input type="number" min="0" step="1" value={item.hours} onChange={(event) => updateItinerary(index, "hours", event.target.value)} className="mt-1 block w-full rounded-lg border border-[#e1e7e1] px-2 py-2 text-sm font-normal" />
+                    Start time
+                    <input type="time" value={item.startTime} onChange={(event) => updateItinerary(index, "startTime", event.target.value)} className="mt-1 block w-full rounded-lg border border-[#e1e7e1] px-2 py-2 text-sm font-normal" />
                   </label>
                   <label className="text-[11px] font-semibold text-[#59675e]">
-                    Minutes
-                    <input type="number" min="0" max="59" step="1" value={item.minutes} onChange={(event) => updateItinerary(index, "minutes", event.target.value)} className="mt-1 block w-full rounded-lg border border-[#e1e7e1] px-2 py-2 text-sm font-normal" />
+                    End time
+                    <input type="time" value={item.endTime} onChange={(event) => updateItinerary(index, "endTime", event.target.value)} className="mt-1 block w-full rounded-lg border border-[#e1e7e1] px-2 py-2 text-sm font-normal" />
                   </label>
                   <button type="button" onClick={() => setItineraries((current) => current.filter((_, itemIndex) => itemIndex !== index))} disabled={itineraries.length === 1} aria-label={`Remove stop ${index + 1}`} className="h-9 rounded-lg px-3 text-xs font-semibold text-[#a24a43] hover:bg-[#fff1ef] disabled:opacity-40">Remove</button>
+                  {item.duration && !item.startTime && !item.endTime && (
+                    <p className="text-[10px] text-[#718078] sm:col-span-4">
+                      Previously saved schedule: {item.duration}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

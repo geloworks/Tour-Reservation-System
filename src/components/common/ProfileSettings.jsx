@@ -23,22 +23,15 @@ import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import { db } from "../../services/firebase/firebase.js";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { getAuthActionSettings } from "../../services/firebase/authActions.js";
+import { getUserNameParts } from "../../utils/adminUtils.js";
 import { notifySuccess } from "../../utils/notifications.js";
-
-function splitName(value = "") {
-  const parts = value.trim().split(/\s+/).filter(Boolean);
-  return {
-    firstName: parts[0] || "",
-    lastName: parts.slice(1).join(" "),
-  };
-}
 
 function ProfileSettings({ user, onClose, embedded = false }) {
   const [firstName, setFirstName] = useState(() =>
-    splitName(user.displayName || "").firstName,
+    getUserNameParts({ displayName: user.displayName }).firstName,
   );
   const [lastName, setLastName] = useState(() =>
-    splitName(user.displayName || "").lastName,
+    getUserNameParts({ displayName: user.displayName }).lastName,
   );
   const [email, setEmail] = useState(user.email || "");
   const [phone, setPhone] = useState("");
@@ -57,9 +50,12 @@ function ProfileSettings({ user, onClose, embedded = false }) {
       try {
         const profile = await getDoc(doc(db, "users", user.uid));
         const profileData = profile.data();
-        const profileName = splitName(profileData?.name || user.displayName || "");
-        setFirstName(profileData?.firstName ?? profileName.firstName);
-        setLastName(profileData?.lastName ?? profileName.lastName);
+        const nameParts = getUserNameParts({
+          ...profileData,
+          displayName: user.displayName,
+        });
+        setFirstName(nameParts.firstName);
+        setLastName(nameParts.lastName);
         setPhone(profileData?.phone || "");
       } catch (error) {
         console.error("Unable to load profile details:", error);
