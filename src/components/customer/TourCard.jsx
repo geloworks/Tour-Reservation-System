@@ -11,8 +11,13 @@ function TourCard({
   onViewDetails,
   bookingStatus = "",
   isCheckingBookings = false,
+  bookingRestriction = "",
 }) {
-  const bookingLabel = bookingStatus === "confirmed"
+  const bookingLabel = bookingRestriction
+    ? bookingRestriction === "Admin accounts cannot book trips."
+      ? "Admin booking unavailable"
+      : "Checking account..."
+    : bookingStatus === "confirmed"
     ? "Already Booked"
     : bookingStatus === "pending"
       ? "Pending Booking"
@@ -24,7 +29,8 @@ function TourCard({
   const bookingDisabled = !tour.date
     || isOwnedByCurrentUser
     || Boolean(bookingStatus)
-    || isCheckingBookings;
+    || isCheckingBookings
+    || Boolean(bookingRestriction);
 
   return (
     <article className="group min-w-0">
@@ -122,7 +128,9 @@ function TourCard({
         onClick={() => onBook(tour)}
         disabled={bookingDisabled}
         title={
-          isOwnedByCurrentUser
+          bookingRestriction
+            ? bookingRestriction
+            : isOwnedByCurrentUser
             ? "You cannot book a package you manage."
             : bookingStatus === "confirmed"
               ? "Your booking for this departure is confirmed."
@@ -136,7 +144,11 @@ function TourCard({
         }
         className="mt-2 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {isOwnedByCurrentUser ? "Your tour package" : bookingLabel}
+        {bookingRestriction
+          ? bookingLabel
+          : isOwnedByCurrentUser
+            ? "Your tour package"
+            : bookingLabel}
       </button>
     </article>
   );

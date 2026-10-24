@@ -60,7 +60,7 @@ export async function submitTourReview(user, bookingId, rating, comment) {
   return data;
 }
 
-export async function getReviewHelpfulVotes(user, reviewIds) {
+export async function getReviewVotes(user, reviewIds) {
   if (!stripeServerUrl) {
     throw new Error("VITE_STRIPE_SERVER_URL is not configured for this deployment.");
   }
@@ -89,7 +89,7 @@ export async function getReviewHelpfulVotes(user, reviewIds) {
   return data.votes;
 }
 
-export async function toggleReviewHelpfulVote(user, reviewId) {
+export async function toggleReviewVote(user, reviewId, vote) {
   if (!stripeServerUrl) {
     throw new Error("VITE_STRIPE_SERVER_URL is not configured for this deployment.");
   }
@@ -97,13 +97,14 @@ export async function toggleReviewHelpfulVote(user, reviewId) {
   let response;
   try {
     response = await fetch(
-      `${stripeServerUrl}/api/customer/reviews/${encodeURIComponent(reviewId)}/helpful`,
+      `${stripeServerUrl}/api/customer/reviews/${encodeURIComponent(reviewId)}/vote`,
       {
         method: "POST",
         headers: {
           Authorization: `Bearer ${idToken}`,
           "Content-Type": "application/json",
         },
+        body: JSON.stringify({ vote }),
       },
     );
   } catch (error) {
@@ -114,7 +115,7 @@ export async function toggleReviewHelpfulVote(user, reviewId) {
   }
   const data = await response.json();
   if (!response.ok || data?.updated !== true) {
-    throw new Error(data?.error || "Unable to update your helpful vote.");
+    throw new Error(data?.error || "Unable to update your review vote.");
   }
   return data;
 }

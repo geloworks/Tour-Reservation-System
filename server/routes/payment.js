@@ -96,49 +96,73 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
         const uid = request.firebaseUser.uid;
         const entries = await Promise.all(
           [...new Set(reviewIds)].map(async (reviewId) => {
-            const vote = await db
-              .collection("reviews")
-              .doc(reviewId)
-              .collection("helpfulVotes")
-              .doc(uid)
-              .get();
-            return [reviewId, vote.exists];
+            const reviewReference = db.collection("reviews").doc(reviewId);
+            const [helpfulVote, notHelpfulVote] = await Promise.all([
+              reviewReference.collection("helpfulVotes").doc(uid).get(),
+              reviewReference.collection("notHelpfulVotes").doc(uid).get(),
+            ]);
+            const vote = helpfulVote.exists
+              ? "helpful"
+              : notHelpfulVote.exists
+                ? "notHelpful"
+                : null;
+            return [reviewId, vote];
           }),
         );
         return response.json({ votes: Object.fromEntries(entries) });
       } catch (error) {
-        console.error("Unable to load review helpful votes:", error);
+        console.error("Unable to load review votes:", error);
         return response.status(500).json({
-          error: "Unable to load helpful votes. Please try again.",
+          error: "Unable to load review votes. Please try again.",
         });
       }
     },
   );
 
   router.post(
-    "/api/customer/reviews/:reviewId/helpful",
+    [
+      "/api/customer/reviews/:reviewId/vote",
+      "/api/customer/reviews/:reviewId/helpful",
+    ],
     verifyFirebaseUser,
     async (request, response) => {
       const reviewId = request.params.reviewId;
       if (!reviewId || reviewId.length > 200 || reviewId.includes("/")) {
         return response.status(400).json({ error: "Invalid review." });
       }
+      const vote = request.body?.vote || (
+        request.path.endsWith("/helpful") ? "helpful" : null
+      );
+      if (!["helpful", "notHelpful"].includes(vote)) {
+        return response.status(400).json({ error: "Invalid review vote." });
+      }
 
       const uid = request.firebaseUser.uid;
       const reviewReference = db.collection("reviews").doc(reviewId);
-      const voteReference = reviewReference.collection("helpfulVotes").doc(uid);
+      const helpfulVoteReference = reviewReference
+        .collection("helpfulVotes")
+        .doc(uid);
+      const notHelpfulVoteReference = reviewReference
+        .collection("notHelpfulVotes")
+        .doc(uid);
       try {
-        const helpful = await db.runTransaction(async (transaction) => {
-          const [reviewSnapshot, voteSnapshot] = await Promise.all([
-            transaction.get(reviewReference),
-            transaction.get(voteReference),
-          ]);
+        const result = await db.runTransaction(async (transaction) => {
+          const reviewSnapshot = await transaction.get(reviewReference);
           if (!reviewSnapshot.exists) {
             throw Object.assign(new Error("This review could not be found."), {
               status: 404,
             });
           }
           const review = reviewSnapshot.data();
+          const tourId = String(review.tourId || "");
+          const [helpfulVoteSnapshot, notHelpfulVoteSnapshot, tourSnapshot] =
+            await Promise.all([
+            transaction.get(helpfulVoteReference),
+            transaction.get(notHelpfulVoteReference),
+            tourId
+              ? transaction.get(db.collection("tourPackages").doc(tourId))
+              : Promise.resolve(null),
+          ]);
           if (String(review.status || "").toLowerCase() === "hidden") {
             throw Object.assign(new Error("This review is no longer available."), {
               status: 404,
@@ -149,41 +173,84 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
               status: 403,
             });
           }
-
-          const currentCount = Math.max(0, Number(review.helpfulCount) || 0);
-          if (voteSnapshot.exists) {
-            transaction.delete(voteReference);
-            transaction.update(reviewReference, {
-              helpfulCount: Math.max(0, currentCount - 1),
-            });
-            return false;
+          const tour = tourSnapshot?.exists ? tourSnapshot.data() : null;
+          if (
+            tour
+            && (
+              tour.createdBy === uid
+              || tour.assignedOperatorId === uid
+            )
+          ) {
+            throw Object.assign(
+              new Error("The operator of this tour cannot vote on its reviews."),
+              { status: 403 },
+            );
           }
 
-          transaction.create(voteReference, {
-            userId: uid,
-            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-          });
+          let helpfulCount = Math.max(0, Number(review.helpfulCount) || 0);
+          let notHelpfulCount = Math.max(
+            0,
+            Number(review.notHelpfulCount) || 0,
+          );
+          const currentVote = helpfulVoteSnapshot.exists
+            ? "helpful"
+            : notHelpfulVoteSnapshot.exists
+              ? "notHelpful"
+              : null;
+          let nextVote = vote;
+
+          if (currentVote === vote) {
+            transaction.delete(
+              vote === "helpful"
+                ? helpfulVoteReference
+                : notHelpfulVoteReference,
+            );
+            nextVote = null;
+            if (vote === "helpful") {
+              helpfulCount = Math.max(0, helpfulCount - 1);
+            } else {
+              notHelpfulCount = Math.max(0, notHelpfulCount - 1);
+            }
+          } else {
+            if (currentVote === "helpful") {
+              transaction.delete(helpfulVoteReference);
+              helpfulCount = Math.max(0, helpfulCount - 1);
+            } else if (currentVote === "notHelpful") {
+              transaction.delete(notHelpfulVoteReference);
+              notHelpfulCount = Math.max(0, notHelpfulCount - 1);
+            }
+
+            const nextVoteReference = vote === "helpful"
+              ? helpfulVoteReference
+              : notHelpfulVoteReference;
+            transaction.create(nextVoteReference, {
+              userId: uid,
+              createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            if (vote === "helpful") {
+              helpfulCount += 1;
+            } else {
+              notHelpfulCount += 1;
+            }
+          }
+
           transaction.update(reviewReference, {
-            helpfulCount: currentCount + 1,
+            helpfulCount,
+            notHelpfulCount,
           });
-          return true;
+          return { vote: nextVote, helpfulCount, notHelpfulCount };
         });
-        const reviewSnapshot = await reviewReference.get();
         return response.json({
           updated: true,
-          helpful,
-          helpfulCount: Math.max(
-            0,
-            Number(reviewSnapshot.data()?.helpfulCount) || 0,
-          ),
+          ...result,
         });
       } catch (error) {
         if (error.status) {
           return response.status(error.status).json({ error: error.message });
         }
-        console.error("Unable to update review helpful vote:", error);
+        console.error("Unable to update review vote:", error);
         return response.status(500).json({
-          error: "Unable to update your helpful vote. Please try again.",
+          error: "Unable to update your review vote. Please try again.",
         });
       }
     },
@@ -302,6 +369,24 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
     verifyFirebaseUser,
     async (request, response) => {
       try {
+        const firebaseUser = request.firebaseUser;
+        const profileSnapshot = await db
+          .collection("users")
+          .doc(firebaseUser.uid)
+          .get();
+        const role = String(
+          profileSnapshot.data()?.role || firebaseUser.role || "",
+        ).trim().toLowerCase();
+        if (
+          role === "admin"
+          || String(firebaseUser.email || "").toLowerCase()
+            === "admin@elsewhere.com"
+        ) {
+          return response.status(403).json({
+            error: "Admin accounts cannot book trips.",
+          });
+        }
+
         const { tourId, guests, adults, children, notes, draftId } = request.body || {};
         const guestCount = Number(guests);
         const adultCount = Number(adults || 0);

@@ -14,6 +14,7 @@ function AllTrips({
   onViewDetails,
   getBookingStatus,
   isCheckingBookings,
+  bookingRestriction,
 }) {
   const { search } = useLocation();
   const [activeCategory, setActiveCategory] = useState("All trips");
@@ -252,6 +253,7 @@ function AllTrips({
                 onViewDetails={onViewDetails}
                 bookingStatus={getBookingStatus?.(tour) || ""}
                 isCheckingBookings={isCheckingBookings}
+                bookingRestriction={bookingRestriction}
               />
             ))}
           </div>

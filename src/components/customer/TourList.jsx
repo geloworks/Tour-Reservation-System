@@ -12,6 +12,7 @@ function TourList({
   onViewDetails,
   getBookingStatus,
   isCheckingBookings,
+  bookingRestriction,
 }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -75,6 +76,7 @@ function TourList({
               onViewDetails={onViewDetails}
               bookingStatus={getBookingStatus?.(tour) || ""}
               isCheckingBookings={isCheckingBookings}
+              bookingRestriction={bookingRestriction}
             />
           ))}
         </div>

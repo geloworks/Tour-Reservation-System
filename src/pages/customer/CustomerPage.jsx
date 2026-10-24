@@ -1,6 +1,8 @@
 import {
   addDoc,
   collection,
+  doc,
+  getDoc,
   onSnapshot,
   query,
   serverTimestamp,
@@ -21,8 +23,8 @@ import TourList from "../../components/customer/TourList.jsx";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { auth, db } from "../../services/firebase/firebase.js";
 import {
-  getReviewHelpfulVotes,
-  toggleReviewHelpfulVote,
+  getReviewVotes,
+  toggleReviewVote,
 } from "../../services/stripePayments.js";
 import { getPublicOperatorNames } from "../../services/operatorApplications.js";
 import { peso } from "../../utils/formatters.js";
@@ -68,6 +70,8 @@ function Customer() {
   const [operatorNames, setOperatorNames] = useState({});
   const [isLoadingTours, setIsLoadingTours] = useState(true);
   const [user, setUser] = useState(null);
+  const [accountRole, setAccountRole] = useState("");
+  const [isCheckingAccountRole, setIsCheckingAccountRole] = useState(false);
   const [customerBookingSnapshot, setCustomerBookingSnapshot] = useState({
     userId: null,
     bookings: [],
@@ -79,10 +83,10 @@ function Customer() {
   const [tourReviews, setTourReviews] = useState([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
   const [reviewError, setReviewError] = useState("");
-  const [helpfulVotes, setHelpfulVotes] = useState({});
-  const [helpfulVotePending, setHelpfulVotePending] = useState({});
-  const [helpfulVoteErrors, setHelpfulVoteErrors] = useState({});
-  const [helpfulVoteLoadError, setHelpfulVoteLoadError] = useState("");
+  const [reviewVotes, setReviewVotes] = useState({});
+  const [reviewVotePending, setReviewVotePending] = useState({});
+  const [reviewVoteErrors, setReviewVoteErrors] = useState({});
+  const [reviewVoteLoadError, setReviewVoteLoadError] = useState("");
   const [reportingReviewId, setReportingReviewId] = useState(null);
   const [reportedReviewIds, setReportedReviewIds] = useState([]);
   const [reviewReportMessage, setReviewReportMessage] = useState("");
@@ -162,7 +166,50 @@ function Customer() {
     return unsubscribe;
   }, []);
 
-  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  useEffect(
+    () =>
+      onAuthStateChanged(auth, (currentUser) => {
+        setUser(currentUser);
+        setAccountRole("");
+        setIsCheckingAccountRole(Boolean(currentUser));
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!user) {
+      setAccountRole("");
+      setIsCheckingAccountRole(false);
+      return undefined;
+    }
+
+    let isCurrent = true;
+    async function loadAccountRole() {
+      try {
+        const [token, profileSnapshot] = await Promise.all([
+          user.getIdTokenResult(),
+          getDoc(doc(db, "users", user.uid)),
+        ]);
+        if (!isCurrent) return;
+        setAccountRole(
+          String(
+            profileSnapshot.data()?.role
+              || token.claims.role
+              || "",
+          ).trim().toLowerCase(),
+        );
+      } catch (error) {
+        console.error("Unable to check booking account role:", error);
+      } finally {
+        if (isCurrent) setIsCheckingAccountRole(false);
+      }
+    }
+
+    void loadAccountRole();
+    return () => {
+      isCurrent = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -229,21 +276,21 @@ function Customer() {
 
   useEffect(() => {
     if (!user || !tourReviews.length) {
-      setHelpfulVotes({});
-      setHelpfulVoteLoadError("");
+      setReviewVotes({});
+      setReviewVoteLoadError("");
       return undefined;
     }
 
     let isCurrent = true;
-    setHelpfulVoteLoadError("");
-    getReviewHelpfulVotes(user, tourReviews.map((review) => review.id))
+    setReviewVoteLoadError("");
+    getReviewVotes(user, tourReviews.map((review) => review.id))
       .then((votes) => {
-        if (isCurrent) setHelpfulVotes(votes);
+        if (isCurrent) setReviewVotes(votes);
       })
       .catch((error) => {
-        console.error("Unable to load helpful votes:", error);
+        console.error("Unable to load review votes:", error);
         if (isCurrent) {
-          setHelpfulVoteLoadError("Your helpful vote status could not be loaded.");
+          setReviewVoteLoadError("Your review vote status could not be loaded.");
         }
       });
     return () => {
@@ -251,36 +298,40 @@ function Customer() {
     };
   }, [tourReviews, user]);
 
-  async function toggleHelpfulVote(review) {
+  async function toggleReviewVoteForReview(review, vote) {
     if (!user) {
       window.dispatchEvent(
         new CustomEvent("open-auth", { detail: { mode: "login" } }),
       );
       return;
     }
-    setHelpfulVotePending((current) => ({ ...current, [review.id]: true }));
-    setHelpfulVoteErrors((current) => ({ ...current, [review.id]: "" }));
+    setReviewVotePending((current) => ({ ...current, [review.id]: true }));
+    setReviewVoteErrors((current) => ({ ...current, [review.id]: "" }));
     try {
-      const result = await toggleReviewHelpfulVote(user, review.id);
-      setHelpfulVotes((current) => ({
+      const result = await toggleReviewVote(user, review.id, vote);
+      setReviewVotes((current) => ({
         ...current,
-        [review.id]: result.helpful,
+        [review.id]: result.vote,
       }));
       setTourReviews((current) =>
         current.map((item) =>
           item.id === review.id
-            ? { ...item, helpfulCount: result.helpfulCount }
+            ? {
+                ...item,
+                helpfulCount: result.helpfulCount,
+                notHelpfulCount: result.notHelpfulCount,
+              }
             : item,
         ),
       );
     } catch (error) {
-      console.error("Unable to update helpful vote:", error);
-      setHelpfulVoteErrors((current) => ({
+      console.error("Unable to update review vote:", error);
+      setReviewVoteErrors((current) => ({
         ...current,
         [review.id]: error.message || "Unable to update your vote.",
       }));
     } finally {
-      setHelpfulVotePending((current) => ({
+      setReviewVotePending((current) => ({
         ...current,
         [review.id]: false,
       }));
@@ -362,6 +413,17 @@ function Customer() {
 
   function handleBook(tour) {
     setBookingError("");
+    if (isCheckingAccountRole) {
+      setBookingError("Checking account permissions. Please try again in a moment.");
+      return;
+    }
+    if (
+      accountRole === "admin"
+      || user?.email?.toLowerCase() === "admin@elsewhere.com"
+    ) {
+      setBookingError("Admin accounts cannot book trips.");
+      return;
+    }
     if (isOwnedByCurrentUser(tour)) {
       setBookingError("You cannot book a tour package that you manage.");
       return;
@@ -403,6 +465,18 @@ function Customer() {
     event.preventDefault();
     if (!bookingTour || !user) return;
     setBookingError("");
+    if (
+      isCheckingAccountRole
+      || accountRole === "admin"
+      || user.email?.toLowerCase() === "admin@elsewhere.com"
+    ) {
+      setBookingError(
+        isCheckingAccountRole
+          ? "Checking account permissions. Please try again in a moment."
+          : "Admin accounts cannot book trips.",
+      );
+      return;
+    }
     if (isLoadingCustomerBookings) {
       setBookingError("Checking your existing bookings. Please try again in a moment.");
       return;
@@ -475,7 +549,18 @@ function Customer() {
   const detailsBookingStatus = detailsTour
     ? getCustomerBookingStatus(detailsTour)
     : "";
-  const detailsBookingButtonLabel = isOwnedByCurrentUser(detailsTour || {})
+  const isAdminAccount = accountRole === "admin"
+    || user?.email?.toLowerCase() === "admin@elsewhere.com";
+  const bookingRestriction = isCheckingAccountRole
+    ? "Checking account permissions."
+    : isAdminAccount
+      ? "Admin accounts cannot book trips."
+      : "";
+  const detailsBookingButtonLabel = isCheckingAccountRole
+    ? "Checking account..."
+    : isAdminAccount
+      ? "Admin booking unavailable"
+      : isOwnedByCurrentUser(detailsTour || {})
     ? "Your tour package"
     : detailsBookingStatus === "confirmed"
       ? "Already Booked"
@@ -487,6 +572,8 @@ function Customer() {
             ? "Book this trip"
             : "Departure date to be announced";
   const detailsBookingDisabled = !detailsTour?.date
+    || isCheckingAccountRole
+    || isAdminAccount
     || isOwnedByCurrentUser(detailsTour || {})
     || Boolean(detailsBookingStatus)
     || Boolean(user && isLoadingCustomerBookings);
@@ -514,6 +601,7 @@ function Customer() {
             onViewDetails={handleViewDetails}
             getBookingStatus={getCustomerBookingStatus}
             isCheckingBookings={Boolean(user && isLoadingCustomerBookings)}
+            bookingRestriction={bookingRestriction}
           />
         ) : (
           <>
@@ -528,6 +616,7 @@ function Customer() {
               onViewDetails={handleViewDetails}
               getBookingStatus={getCustomerBookingStatus}
               isCheckingBookings={Boolean(user && isLoadingCustomerBookings)}
+              bookingRestriction={bookingRestriction}
             />
             <HowItWorks />
             <StorySection />
@@ -661,15 +750,26 @@ function Customer() {
                     No customer reviews have been posted for this trip yet.
                   </p>
                 )}
-                {helpfulVoteLoadError && (
+                {reviewVoteLoadError && (
                   <p role="status" className="mt-4 text-xs text-[#a13e2b]">
-                    {helpfulVoteLoadError}
+                    {reviewVoteLoadError}
                   </p>
                 )}
                 {!isLoadingReviews && tourReviews.length > 0 && (
                   <div className="mt-4 space-y-4">
-                    {tourReviews.map((review) => (
-                      <article key={review.id} className="border-t border-[#edf0eb] pt-4 first:border-t-0 first:pt-0">
+                    {tourReviews.map((review) => {
+                      const cannotVote =
+                        (user && review.userId === user.uid)
+                        || isOwnedByCurrentUser(detailsTour || {});
+                      const voteDisabled =
+                        reviewVotePending[review.id] || cannotVote;
+                      const voteDisabledTitle = cannotVote
+                        ? review.userId === user?.uid
+                          ? "You cannot vote on your own review."
+                          : "The operator of this tour cannot vote on its reviews."
+                        : undefined;
+                      return (
+                        <article key={review.id} className="border-t border-[#edf0eb] pt-4 first:border-t-0 first:pt-0">
                         <div className="flex items-center justify-between gap-3">
                           <p className="text-sm font-semibold">
                             {review.customerName || review.userName || "Traveler"}
@@ -683,22 +783,16 @@ function Customer() {
                             {review.comment}
                           </p>
                         )}
-                        <div className="mt-3">
+                        <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
-                            onClick={() => toggleHelpfulVote(review)}
-                            disabled={
-                              helpfulVotePending[review.id]
-                              || (user && review.userId === user.uid)
-                            }
-                            aria-pressed={Boolean(helpfulVotes[review.id])}
-                            title={
-                              user && review.userId === user.uid
-                                ? "You cannot vote on your own review."
-                                : undefined
-                            }
+                            onClick={() => toggleReviewVoteForReview(review, "helpful")}
+                            disabled={voteDisabled}
+                            aria-label={`Mark review helpful, ${Math.max(0, Number(review.helpfulCount) || 0)} votes`}
+                            aria-pressed={reviewVotes[review.id] === "helpful"}
+                            title={voteDisabledTitle}
                             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                              helpfulVotes[review.id]
+                              reviewVotes[review.id] === "helpful"
                                 ? "border-[#315b47] bg-[#edf5ee] text-[#315b47]"
                                 : "border-[#dfe7df] text-[#718078] hover:bg-[#f5f8f4]"
                             }`}
@@ -717,13 +811,44 @@ function Customer() {
                                 strokeLinejoin="round"
                               />
                             </svg>
-                            {helpfulVotePending[review.id]
+                            {reviewVotePending[review.id]
                               ? "Saving..."
                               : `Helpful · ${Math.max(0, Number(review.helpfulCount) || 0)}`}
                           </button>
-                          {helpfulVoteErrors[review.id] && (
+                          <button
+                            type="button"
+                            onClick={() => toggleReviewVoteForReview(review, "notHelpful")}
+                            disabled={voteDisabled}
+                            aria-label={`Mark review not helpful, ${Math.max(0, Number(review.notHelpfulCount) || 0)} votes`}
+                            aria-pressed={reviewVotes[review.id] === "notHelpful"}
+                            title={voteDisabledTitle}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                              reviewVotes[review.id] === "notHelpful"
+                                ? "border-[#a24a43] bg-[#fff1ef] text-[#a24a43]"
+                                : "border-[#dfe7df] text-[#718078] hover:bg-[#f5f8f4]"
+                            }`}
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="h-4 w-4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                            >
+                              <path
+                                d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a3 3 0 0 0 3-3l-1.5-6a3 3 0 0 0-3-2H7"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            {reviewVotePending[review.id]
+                              ? "Saving..."
+                              : `Not helpful · ${Math.max(0, Number(review.notHelpfulCount) || 0)}`}
+                          </button>
+                          {reviewVoteErrors[review.id] && (
                             <p role="status" className="mt-2 text-xs text-[#a13e2b]">
-                              {helpfulVoteErrors[review.id]}
+                              {reviewVoteErrors[review.id]}
                             </p>
                           )}
                         </div>
@@ -773,8 +898,9 @@ function Customer() {
                             })}
                           </p>
                         )}
-                      </article>
-                    ))}
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
                 {reviewReportMessage && (
@@ -800,7 +926,12 @@ function Customer() {
                       handleBook(detailsTour);
                     }}
                     disabled={detailsBookingDisabled}
-                    title={isOwnedByCurrentUser(detailsTour) ? "You cannot book a package you manage." : undefined}
+                    title={
+                      bookingRestriction
+                      || (isOwnedByCurrentUser(detailsTour)
+                        ? "You cannot book a package you manage."
+                        : undefined)
+                    }
                     className="mt-6 w-full rounded-full bg-white px-5 py-3.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef4ed] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {detailsBookingButtonLabel}
