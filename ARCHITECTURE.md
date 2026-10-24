@@ -197,8 +197,13 @@ Frontend `.env.local` contains browser-safe settings:
 
 ```env
 VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...
-VITE_STRIPE_SERVER_URL=http://localhost:4242
+VITE_STRIPE_SERVER_URL=
 ```
+
+In development, the Vite server proxies `/api` requests to the local Express
+server on port `4242`. The frontend therefore uses its own origin for API
+requests, working both on localhost and through a forwarded frontend port.
+Set `VITE_STRIPE_SERVER_URL` to the deployed API origin only for production.
 
 Server `server/.env` contains server-only credentials:
 

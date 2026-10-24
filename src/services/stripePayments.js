@@ -1,6 +1,6 @@
-export const stripeServerUrl =
-  import.meta.env.VITE_STRIPE_SERVER_URL
-  || (import.meta.env.DEV ? "http://localhost:4242" : "");
+export const stripeServerUrl = import.meta.env.DEV
+  ? window.location.origin
+  : import.meta.env.VITE_STRIPE_SERVER_URL || "";
 
 export async function recordSuccessfulPayment(user, paymentIntentId) {
   if (!stripeServerUrl) {

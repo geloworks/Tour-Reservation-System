@@ -39,7 +39,7 @@ Create a root `.env.local` file based on the example values in `.env.example`:
 ```env
 VITE_OPENTRIPMAP_API_KEY=your-opentripmap-api-key
 VITE_STRIPE_PUBLISHABLE_KEY=your-stripe-publishable-key
-VITE_STRIPE_SERVER_URL=http://localhost:4242
+VITE_STRIPE_SERVER_URL=
 VITE_FIREBASE_API_KEY=your-api-key
 VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=your-project-id
@@ -81,7 +81,16 @@ npm install
 npm start
 ```
 
-The frontend runs on Vite's default local dev server, and the server runs on port `4242` by default.
+The frontend runs on port `5173` and the Express server runs on port `4242` by
+default. During development, Vite proxies `/api` requests to the local Express
+server, so the frontend uses its own origin for API requests. This works both
+at `http://localhost:5173` and through a forwarded frontend port. Forward port
+`5173` for browser access; the API port does not need to be publicly forwarded.
+
+`VITE_STRIPE_SERVER_URL` is for production deployments. Leave it empty for
+local development. If Vite reports that the forwarded host is not allowed,
+allow that specific forwarded hostname in Vite's `server.allowedHosts`
+configuration rather than allowing every host.
 
 ## Stripe webhook testing
 
