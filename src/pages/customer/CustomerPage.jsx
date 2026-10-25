@@ -65,7 +65,6 @@ function Customer() {
   const navigate = useNavigate();
   const isTripsPage = pathname === "/trips";
   const isTourPage = pathname.startsWith("/tour/");
-  const [savedTours, setSavedTours] = useState([]);
   const [firestoreTours, setFirestoreTours] = useState([]);
   const [operatorNames, setOperatorNames] = useState({});
   const [isLoadingTours, setIsLoadingTours] = useState(true);
@@ -104,7 +103,7 @@ function Customer() {
     () => firestoreTours.filter(
       (tour) =>
         (!tour.status || tour.status === "Active")
-        && tour.scheduleStatus !== "Completed"
+        && !["Ongoing", "Completed"].includes(tour.scheduleStatus)
         && (
           !tour.date
           || String(tour.date).slice(0, 10) >= today
@@ -403,14 +402,6 @@ function Customer() {
     return getBookingStatusForDeparture(customerBookings, tour);
   }
 
-  function toggleSaved(id) {
-    setSavedTours((current) =>
-      current.includes(id)
-        ? current.filter((tourId) => tourId !== id)
-        : [...current, id],
-    );
-  }
-
   function handleBook(tour) {
     setBookingError("");
     if (isCheckingAccountRole) {
@@ -433,16 +424,34 @@ function Customer() {
       return;
     }
     if (
-      tour.scheduleStatus === "Completed"
+      ["Ongoing", "Completed"].includes(tour.scheduleStatus)
       || String(tour.date).slice(0, 10) < new Date().toISOString().slice(0, 10)
     ) {
-      setBookingError("This departure is completed or has already passed and is no longer available for booking.");
+      setBookingError("This departure is ongoing, completed, or has already passed and is no longer available for booking.");
       return;
     }
     if (!user) {
       window.dispatchEvent(
         new CustomEvent("open-auth", { detail: { mode: "login" } }),
       );
+      return;
+    }
+    try {
+      const pendingDraft = JSON.parse(
+        sessionStorage.getItem("pendingBooking") || "null",
+      );
+      if (
+        pendingDraft?.userId === user.uid
+        && pendingDraft?.tourId === tour.id
+        && String(pendingDraft?.tourDate || "").slice(0, 10)
+          === String(tour.date || "").slice(0, 10)
+      ) {
+        navigate("/payment");
+        return;
+      }
+    } catch (error) {
+      console.error("Unable to check for an existing payment draft:", error);
+      setBookingError("We could not resume your pending payment. Please refresh and try again.");
       return;
     }
     const existingBookingStatus = getCustomerBookingStatus(tour);
@@ -594,9 +603,7 @@ function Customer() {
           <AllTrips
             tours={toursWithOperatorNames}
             isLoading={isLoadingTours}
-            savedTours={savedTours}
             isOwnedByCurrentUser={isOwnedByCurrentUser}
-            onToggleSaved={toggleSaved}
             onBook={handleBook}
             onViewDetails={handleViewDetails}
             getBookingStatus={getCustomerBookingStatus}
@@ -609,9 +616,7 @@ function Customer() {
             <TourList
               tours={toursWithOperatorNames}
               isLoading={isLoadingTours}
-              savedTours={savedTours}
               isOwnedByCurrentUser={isOwnedByCurrentUser}
-              onToggleSaved={toggleSaved}
               onBook={handleBook}
               onViewDetails={handleViewDetails}
               getBookingStatus={getCustomerBookingStatus}

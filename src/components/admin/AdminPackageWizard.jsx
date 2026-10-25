@@ -63,7 +63,7 @@ function uploadImage(file) {
       const source = new Image();
       source.onerror = () => reject(new Error("Unable to open this image."));
       source.onload = () => {
-        const scale = Math.min(1, 1200 / source.width, 1200 / source.height);
+        const scale = Math.min(1, 1600 / source.width, 1600 / source.height);
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(source.width * scale));
         canvas.height = Math.max(1, Math.round(source.height * scale));
@@ -73,11 +73,23 @@ function uploadImage(file) {
           return;
         }
         context.drawImage(source, 0, 0, canvas.width, canvas.height);
-        let quality = 0.72;
-        let result = canvas.toDataURL("image/jpeg", quality);
-        while (result.length > MAX_IMAGE_DATA_LENGTH && quality > 0.3) {
-          quality -= 0.08;
+        let result = "";
+        let quality = 0.82;
+        while (result.length > MAX_IMAGE_DATA_LENGTH || !result) {
           result = canvas.toDataURL("image/jpeg", quality);
+          if (result.length <= MAX_IMAGE_DATA_LENGTH) break;
+          if (quality > 0.24) {
+            quality = Math.max(0.24, quality - 0.04);
+            continue;
+          }
+
+          const nextWidth = Math.max(1, Math.floor(canvas.width * 0.9));
+          const nextHeight = Math.max(1, Math.floor(canvas.height * 0.9));
+          if (nextWidth === canvas.width && nextHeight === canvas.height) break;
+          canvas.width = nextWidth;
+          canvas.height = nextHeight;
+          context.drawImage(source, 0, 0, canvas.width, canvas.height);
+          quality = 0.82;
         }
         if (result.length > MAX_IMAGE_DATA_LENGTH) {
           reject(new Error("This image is too large after compression. Choose a smaller image."));

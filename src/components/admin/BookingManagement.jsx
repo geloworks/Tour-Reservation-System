@@ -222,39 +222,182 @@ export function ScheduleOversight({
 }
 
 export function Bookings({ bookings }) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
+  const [departureFrom, setDepartureFrom] = useState("");
+  const [departureTo, setDepartureTo] = useState("");
+  const bookingStatuses = [...new Set(
+    bookings.map((booking) => String(booking.status || "Pending")),
+  )].sort((first, second) => first.localeCompare(second));
+  const paymentStatuses = [...new Set(
+    bookings
+      .map((booking) => String(booking.paymentStatus || "").trim())
+      .filter(Boolean),
+  )].sort((first, second) => first.localeCompare(second));
+  const searchQuery = searchTerm.trim().toLowerCase();
+  const filteredBookings = bookings.filter((booking) => {
+    const searchableText = [
+      booking.id,
+      booking.customerName,
+      booking.customerEmail,
+      booking.userId,
+      booking.tourName,
+      booking.tourId,
+      booking.packageId,
+    ].filter(Boolean).join(" ").toLowerCase();
+    const bookingStatus = String(booking.status || "Pending");
+    const paymentStatus = String(booking.paymentStatus || "").trim();
+    const departureDate = String(booking.tourDate || "").slice(0, 10);
+
+    return (
+      (!searchQuery || searchableText.includes(searchQuery))
+      && (!statusFilter || bookingStatus === statusFilter)
+      && (!paymentStatusFilter || paymentStatus === paymentStatusFilter)
+      && (!departureFrom || (departureDate && departureDate >= departureFrom))
+      && (!departureTo || (departureDate && departureDate <= departureTo))
+    );
+  });
+  const hasFilters = searchTerm
+    || statusFilter
+    || paymentStatusFilter
+    || departureFrom
+    || departureTo;
+
+  function clearFilters() {
+    setSearchTerm("");
+    setStatusFilter("");
+    setPaymentStatusFilter("");
+    setDepartureFrom("");
+    setDepartureTo("");
+  }
+
   return (
-    <Panel title="All bookings">
-      <table className="w-full min-w-175 text-left text-sm">
-        <thead>
-          <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
-            <th className="px-5 py-3">Customer</th>
-            <th className="px-5 py-3">Tour</th>
-            <th className="px-5 py-3">Amount</th>
-            <th className="px-5 py-3">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {bookings.map((booking) => (
-            <tr key={booking.id} className="border-b border-[#edf0eb]">
-              <td className="px-5 py-4">
-                {booking.customerName ||
-                  booking.customerEmail ||
-                  booking.userId ||
-                  "Unknown"}
-              </td>
-              <td className="px-5 py-4">
-                {booking.tourName || booking.tourId || "Unknown tour"}
-              </td>
-              <td className="px-5 py-4 font-semibold">
-                {peso.format(Number(booking.amount || 0))}
-              </td>
-              <td className="px-5 py-4">{booking.status || "Pending"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!bookings.length && <Empty message="No bookings found in Firestore." />}
-    </Panel>
+    <div className="space-y-4">
+      <section className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <label className="text-xs font-semibold text-[#59675e] sm:col-span-2 xl:col-span-1">
+            Search bookings
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Customer, email, tour, or ID"
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Booking status
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            >
+              <option value="">All statuses</option>
+              {bookingStatuses.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Payment status
+            <select
+              value={paymentStatusFilter}
+              onChange={(event) => setPaymentStatusFilter(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            >
+              <option value="">All payment statuses</option>
+              {paymentStatuses.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Departure from
+            <input
+              type="date"
+              value={departureFrom}
+              max={departureTo || undefined}
+              onChange={(event) => setDepartureFrom(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Departure to
+            <input
+              type="date"
+              value={departureTo}
+              min={departureFrom || undefined}
+              onChange={(event) => setDepartureTo(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[#718078]" aria-live="polite">
+            Showing {filteredBookings.length} of {bookings.length}{" "}
+            {bookings.length === 1 ? "booking" : "bookings"}
+          </p>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs font-semibold text-[#315b47] underline underline-offset-4"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </section>
+      <Panel title="All bookings">
+        {filteredBookings.length ? (
+          <table className="w-full min-w-220 text-left text-sm">
+            <thead>
+              <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+                <th className="px-5 py-3">Customer</th>
+                <th className="px-5 py-3">Tour</th>
+                <th className="px-5 py-3">Departure</th>
+                <th className="px-5 py-3">Amount</th>
+                <th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3">Payment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredBookings.map((booking) => (
+                <tr key={booking.id} className="border-b border-[#edf0eb]">
+                  <td className="px-5 py-4">
+                    <p className="font-medium">
+                      {booking.customerName ||
+                        booking.customerEmail ||
+                        booking.userId ||
+                        "Unknown"}
+                    </p>
+                    {booking.customerName && booking.customerEmail && (
+                      <p className="mt-1 text-xs text-[#718078]">
+                        {booking.customerEmail}
+                      </p>
+                    )}
+                  </td>
+                  <td className="px-5 py-4">
+                    {booking.tourName || booking.tourId || "Unknown tour"}
+                  </td>
+                  <td className="px-5 py-4">{booking.tourDate || "—"}</td>
+                  <td className="px-5 py-4 font-semibold">
+                    {peso.format(Number(booking.amount || 0))}
+                  </td>
+                  <td className="px-5 py-4">{booking.status || "Pending"}</td>
+                  <td className="px-5 py-4">{booking.paymentStatus || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : bookings.length ? (
+          <Empty message="No bookings match your search and filters." />
+        ) : (
+          <Empty message="No bookings found in Firestore." />
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -267,6 +410,11 @@ export function CancellationRefundMonitoring({
   const [selectedDetailsBooking, setSelectedDetailsBooking] = useState(null);
   const [pendingCancellationAction, setPendingCancellationAction] = useState(null);
   const [isConfirmingCancellation, setIsConfirmingCancellation] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [cancellationStatusFilter, setCancellationStatusFilter] = useState("");
+  const [refundStatusFilter, setRefundStatusFilter] = useState("");
+  const [requestDateFrom, setRequestDateFrom] = useState("");
+  const [requestDateTo, setRequestDateTo] = useState("");
   const requests = bookings
     .filter(
       (booking) =>
@@ -274,12 +422,132 @@ export function CancellationRefundMonitoring({
         (booking.refundStatus && booking.refundStatus !== "Not issued"),
     )
     .sort((first, second) => getTimestamp(second.cancellationRequestedAt) - getTimestamp(first.cancellationRequestedAt));
+  const cancellationStatuses = [...new Set(
+    requests.map((booking) => String(booking.cancellationStatus || "None")),
+  )].sort((first, second) => first.localeCompare(second));
+  const refundStatuses = [...new Set(
+    requests.map((booking) => String(booking.refundStatus || "Not issued")),
+  )].sort((first, second) => first.localeCompare(second));
+  const searchQuery = searchTerm.trim().toLowerCase();
+  const filteredRequests = requests.filter((booking) => {
+    const searchableText = [
+      booking.id,
+      booking.customerName,
+      booking.customerEmail,
+      booking.userId,
+      booking.tourName,
+      booking.tourId,
+      booking.cancellationReason,
+    ].filter(Boolean).join(" ").toLowerCase();
+    const cancellationStatus = String(booking.cancellationStatus || "None");
+    const refundStatus = String(booking.refundStatus || "Not issued");
+    const requestedAt = getTimestamp(booking.cancellationRequestedAt);
+    const requestDate = requestedAt
+      ? new Date(requestedAt).toISOString().slice(0, 10)
+      : "";
+
+    return (
+      (!searchQuery || searchableText.includes(searchQuery))
+      && (!cancellationStatusFilter || cancellationStatus === cancellationStatusFilter)
+      && (!refundStatusFilter || refundStatus === refundStatusFilter)
+      && (!requestDateFrom || (requestDate && requestDate >= requestDateFrom))
+      && (!requestDateTo || (requestDate && requestDate <= requestDateTo))
+    );
+  });
+  const hasFilters = searchTerm
+    || cancellationStatusFilter
+    || refundStatusFilter
+    || requestDateFrom
+    || requestDateTo;
+
+  function clearFilters() {
+    setSearchTerm("");
+    setCancellationStatusFilter("");
+    setRefundStatusFilter("");
+    setRequestDateFrom("");
+    setRequestDateTo("");
+  }
 
   return (
     <Panel title={`Cancellation requests and refunds (${requests.length})`}>
-      {requests.length ? (
+      <div className="border-b border-[#edf0eb] p-5 sm:p-6">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <label className="text-xs font-semibold text-[#59675e] sm:col-span-2 xl:col-span-1">
+            Search requests
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Customer, tour, or booking ID"
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Cancellation status
+            <select
+              value={cancellationStatusFilter}
+              onChange={(event) => setCancellationStatusFilter(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            >
+              <option value="">All cancellation statuses</option>
+              {cancellationStatuses.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Refund status
+            <select
+              value={refundStatusFilter}
+              onChange={(event) => setRefundStatusFilter(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            >
+              <option value="">All refund statuses</option>
+              {refundStatuses.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Request date from
+            <input
+              type="date"
+              value={requestDateFrom}
+              max={requestDateTo || undefined}
+              onChange={(event) => setRequestDateFrom(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Request date to
+            <input
+              type="date"
+              value={requestDateTo}
+              min={requestDateFrom || undefined}
+              onChange={(event) => setRequestDateTo(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[#718078]" aria-live="polite">
+            Showing {filteredRequests.length} of {requests.length}{" "}
+            {requests.length === 1 ? "request" : "requests"}
+          </p>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs font-semibold text-[#315b47] underline underline-offset-4"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </div>
+      {filteredRequests.length ? (
         <div className="divide-y divide-[#edf0eb]">
-          {requests.map((booking) => {
+          {filteredRequests.map((booking) => {
             const refund = calculateCancellationRefund(booking);
             return (
               <article
@@ -339,6 +607,8 @@ export function CancellationRefundMonitoring({
             );
           })}
         </div>
+      ) : requests.length ? (
+        <Empty message="No cancellation or refund requests match your search and filters." />
       ) : (
         <Empty message="There are no cancellation requests or pending refunds." />
       )}

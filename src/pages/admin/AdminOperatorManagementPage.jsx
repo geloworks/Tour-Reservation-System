@@ -1,6 +1,7 @@
 import { Operators } from "../../components/admin/AdminContent.jsx";
 
 function AdminOperatorManagementPage({
+  view,
   data,
   editingUser,
   setEditingUser,
@@ -15,6 +16,7 @@ function AdminOperatorManagementPage({
 }) {
   return (
     <Operators
+      view={view}
       users={data.users}
       editingUser={editingUser}
       setEditingUser={setEditingUser}

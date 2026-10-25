@@ -8,6 +8,7 @@ import {
 
 
 export function Operators({
+  view = "operators",
   users,
   editingUser,
   setEditingUser,
@@ -27,6 +28,18 @@ export function Operators({
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
+
+  if (view === "applications") {
+    return (
+      <OperatorApplications
+        applications={applications}
+        error={applicationsError}
+        isLoading={isLoadingApplications}
+        updatingUserId={updatingUserId}
+        onReview={onReviewApplication}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -113,13 +126,6 @@ export function Operators({
           />
         </Modal>
       )}
-      <OperatorApplications
-        applications={applications}
-        error={applicationsError}
-        isLoading={isLoadingApplications}
-        updatingUserId={updatingUserId}
-        onReview={onReviewApplication}
-      />
     </div>
   );
 }

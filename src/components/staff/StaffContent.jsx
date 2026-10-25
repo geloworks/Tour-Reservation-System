@@ -346,27 +346,27 @@ export function StaffDepartures({
     String(second.date || "").localeCompare(String(first.date || "")),
   );
 
-  async function saveDeparture(tourPackage, date) {
+  async function saveDepartureChanges(
+    tourPackage,
+    date,
+    status,
+    hasDateChanged,
+    hasStatusChanged,
+  ) {
     setSavingPackageId(tourPackage.id);
     try {
-      const saved = await onSaveDeparture(tourPackage, date);
-      if (saved) {
+      if (hasDateChanged) {
+        const saved = await onSaveDeparture(tourPackage, date);
+        if (!saved) return;
         setDraftDates((current) => {
           const next = { ...current };
           delete next[tourPackage.id];
           return next;
         });
       }
-    } finally {
-      setSavingPackageId(null);
-    }
-  }
-
-  async function saveDepartureStatus(tourPackage, status) {
-    setSavingPackageId(tourPackage.id);
-    try {
-      const saved = await onSetDepartureStatus(tourPackage, status);
-      if (saved) {
+      if (hasStatusChanged) {
+        const saved = await onSetDepartureStatus(tourPackage, status);
+        if (!saved) return;
         setDraftStatuses((current) => {
           const next = { ...current };
           delete next[tourPackage.id];
@@ -465,10 +465,14 @@ export function StaffDepartures({
                   : date ? "Scheduled" : "Unscheduled";
                 const status = draftStatuses[tourPackage.id] ?? currentStatus;
                 const hasStatusChanged = status !== currentStatus;
+                const hasChanges = hasChanged || hasStatusChanged;
                 const statusLocked = unavailable
                   || !date
                   || currentStatus === "Completed"
                   || tourPackage.departureChangeRequest?.status === "Requested";
+                const hasInvalidChange =
+                  (hasChanged && (unavailable || locked))
+                  || (hasStatusChanged && statusLocked);
 
                 return (
                   <tr key={tourPackage.id} className="border-b border-[#edf0eb] last:border-0">
@@ -550,19 +554,19 @@ export function StaffDepartures({
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          disabled={!hasChanged || unavailable || locked || saving}
-                          onClick={() => saveDeparture(tourPackage, date)}
+                          disabled={!hasChanges || hasInvalidChange || saving}
+                          onClick={() =>
+                            saveDepartureChanges(
+                              tourPackage,
+                              date,
+                              status,
+                              hasChanged,
+                              hasStatusChanged,
+                            )
+                          }
                           className="rounded-lg bg-[#315b47] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                         >
-                          {saving ? "Saving..." : date ? "Save date" : "Remove date"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!hasStatusChanged || statusLocked || saving}
-                          onClick={() => saveDepartureStatus(tourPackage, status)}
-                          className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          {saving ? "Saving..." : "Save status"}
+                          {saving ? "Saving..." : "Save changes"}
                         </button>
                         {date && !locked && !unavailable && (
                           <button
@@ -846,6 +850,7 @@ export function StaffDepartures({
 }
 
 export function StaffTourPackages({
+  view = "packages",
   categories,
   user,
   packages,
@@ -874,7 +879,7 @@ export function StaffTourPackages({
 
   return (
     <div className="space-y-8">
-      <section>
+      {view === "packages" && <section>
         <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-base font-semibold">Your tour packages</h2>
@@ -971,9 +976,9 @@ export function StaffTourPackages({
               : "You have not created any packages yet."}
           </EmptyState>
         )}
-      </section>
+      </section>}
 
-      {showPackageWizard && (
+      {view === "packages" && showPackageWizard && (
         <AdminPackageWizard
           categories={categories}
           operatorMode
@@ -986,7 +991,7 @@ export function StaffTourPackages({
           onSave={onCreatePackage}
         />
       )}
-      {editingPackage && (
+      {view === "packages" && editingPackage && (
         <AdminPackageWizard
           key={`edit-${editingPackage.id}`}
           categories={categories}
@@ -1005,7 +1010,7 @@ export function StaffTourPackages({
           }}
         />
       )}
-      {pendingDeletion && (
+      {view === "packages" && pendingDeletion && (
         <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
           <section
             role="dialog"
@@ -1052,7 +1057,7 @@ export function StaffTourPackages({
           </section>
         </div>
       )}
-      <section>
+      {view === "reviews" && <section>
         <h2 className="mb-4 text-base font-semibold">Customer feedback</h2>
         {reviews.some(
           (review) =>
@@ -1108,7 +1113,7 @@ export function StaffTourPackages({
         ) : (
           <EmptyState>No feedback has been submitted for your packages yet.</EmptyState>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

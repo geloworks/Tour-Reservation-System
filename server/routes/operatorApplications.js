@@ -264,6 +264,22 @@ function createOperatorApplicationsRouter({
 
           const reviewedAt = admin.firestore.FieldValue.serverTimestamp();
           const decisionNote = cleanText(request.body?.decisionNote, 1000);
+          const businessName = applicationSnapshot.data().businessName
+            || "your tour operator";
+          const notificationMessage = decision === "Approved"
+            ? `Your application for ${businessName} was approved. You can now access your operator workspace.`
+            : `Your application for ${businessName} was not approved.${decisionNote ? ` Reviewer note: ${decisionNote}` : ""}`;
+          const notification = {
+            type: "operator_application",
+            status: decision,
+            title: decision === "Approved"
+              ? "Operator application approved"
+              : "Operator application update",
+            message: notificationMessage,
+            businessName: applicationSnapshot.data().businessName || "",
+            decisionNote,
+            createdAt: admin.firestore.Timestamp.now(),
+          };
           transaction.update(applicationReference, {
             status: decision,
             decisionNote,
@@ -277,6 +293,8 @@ function createOperatorApplicationsRouter({
               ...(decision === "Approved" ? { role: "Tour Operator" } : {}),
               operatorApplicationStatus: decision,
               operatorApplicationReviewedAt: reviewedAt,
+              operatorApplicationNotifications:
+                admin.firestore.FieldValue.arrayUnion(notification),
               updatedAt: reviewedAt,
             },
             { merge: true },

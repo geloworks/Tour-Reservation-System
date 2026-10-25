@@ -10,6 +10,7 @@ export function Sales({
   description = "Sales & Earnings generated from confirmed and completed bookings",
 }) {
   const [period, setPeriod] = useState("month");
+  const [searchTerm, setSearchTerm] = useState("");
   const [selectedDate, setSelectedDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
@@ -94,6 +95,19 @@ export function Sales({
     return { total, buckets: periodBuckets, transactions };
   }, [bookings, buckets, start, end]);
 
+  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
+  const filteredTransactions = sales.transactions.filter(({ booking }) =>
+    [
+      booking.id,
+      booking.customerName,
+      booking.customerEmail,
+      booking.tourName,
+      booking.packageName,
+      booking.tourId,
+    ].some((value) =>
+      String(value || "").toLowerCase().includes(normalizedSearchTerm),
+    ),
+  );
   const max = Math.max(...sales.buckets.map((item) => item.value), 1);
   const periodLabel =
     period === "week" ? "Weekly" : period === "year" ? "Yearly" : "Monthly";
@@ -173,12 +187,23 @@ export function Sales({
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-base font-bold">Sales history</h3>
           <p className="text-xs text-[#7a8780]">
-            {sales.transactions.length} confirmed or completed{" "}
+            Showing {filteredTransactions.length} of {sales.transactions.length}{" "}
+            confirmed or completed{" "}
             {sales.transactions.length === 1 ? "booking" : "bookings"} · amounts
             shown here make up the {periodLabel.toLowerCase()} total
           </p>
         </div>
-        {sales.transactions.length ? (
+        <label className="mb-3 block max-w-lg text-xs font-semibold text-[#59675e]">
+          Search sales history
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Customer, email, or tour"
+            className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+          />
+        </label>
+        {filteredTransactions.length ? (
           <div className="overflow-x-auto rounded-xl border border-[#e3e9e3]">
             <table className="w-full min-w-180 text-left text-sm">
               <thead className="bg-[#f7f9f6] text-[10px] uppercase tracking-wider text-[#879289]">
@@ -192,7 +217,7 @@ export function Sales({
                 </tr>
               </thead>
               <tbody>
-                {sales.transactions.map(({ booking, bookingDate }) => (
+                {filteredTransactions.map(({ booking, bookingDate }) => (
                   <tr
                     key={booking.id}
                     className="border-t border-[#edf0eb] last:border-0"
@@ -225,7 +250,9 @@ export function Sales({
           </div>
         ) : (
           <p className="rounded-xl border border-dashed border-[#dfe7df] px-4 py-8 text-center text-sm text-[#7a8780]">
-            No confirmed sales for this period.
+            {sales.transactions.length
+              ? "No sales match your search."
+              : "No confirmed sales for this period."}
           </p>
         )}
       </div>

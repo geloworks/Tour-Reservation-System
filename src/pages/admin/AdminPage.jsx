@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import AdminSidebar from "../../components/admin/AdminSidebar.jsx";
@@ -27,21 +27,21 @@ const sections = [
   "Tour Management",
   "User Management",
   "Operator Management",
-  "Bookings",
-  "Schedule Oversight",
-  "Cancellation & Refunds",
+  "Booking Operations",
   "Messages",
   "Sales & Earnings",
 ];
 
 const sectionPaths = {
   Dashboard: "dashboard",
-  "Tour Management": "tour-management",
+  "Tour Packages": "tour-packages",
+  Reviews: "reviews",
   "User Management": "user-management",
-  "Operator Management": "operator-management",
+  Operators: "operators",
+  "Host Applications": "host-applications",
   Bookings: "bookings",
   "Schedule Oversight": "schedule-oversight",
-  "Cancellation & Refunds": "cancellation-refunds",
+  "Cancellations & Refunds": "cancellation-refunds",
   Messages: "messages",
   "Sales & Earnings": "sales-earnings",
 };
@@ -54,6 +54,8 @@ function Admin() {
     || "Dashboard";
   const {
     data,
+    activitiesLoaded,
+    bookingsLoaded,
     errorMessage,
     setErrorMessage,
     loading,
@@ -69,6 +71,85 @@ function Admin() {
   const [showUserModal, setShowUserModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const seenActivityIds = useRef(null);
+  const pendingCancellationRequests = useRef(null);
+
+  useEffect(() => {
+    if (!activitiesLoaded) return;
+
+    const activities = data.activities;
+    if (!seenActivityIds.current) {
+      seenActivityIds.current = new Set(activities.map((activity) => activity.id));
+      return;
+    }
+
+    const newApplications = activities.filter(
+      (activity) =>
+        activity.type === "operator_application_submitted"
+        && !seenActivityIds.current.has(activity.id),
+    );
+    activities.forEach((activity) => seenActivityIds.current.add(activity.id));
+
+    if (newApplications.length) {
+      const latestApplication = newApplications
+        .sort((first, second) =>
+          (second.createdAt?.toMillis?.() || 0)
+          - (first.createdAt?.toMillis?.() || 0),
+        )[0];
+      window.dispatchEvent(
+        new CustomEvent("auth-notification", {
+          detail: {
+            message: `New host application from ${latestApplication.userName || latestApplication.userEmail || "a customer"}.`,
+          },
+        }),
+      );
+    }
+  }, [activitiesLoaded, data.activities]);
+
+  useEffect(() => {
+    if (!bookingsLoaded) return;
+
+    const currentRequests = new Map(
+      data.bookings
+        .filter((booking) => booking.cancellationStatus === "Requested")
+        .map((booking) => [
+          booking.id,
+          booking.cancellationRequestedAt?.toMillis?.()
+            || booking.cancellationRequestedAt?.seconds
+            || 0,
+        ]),
+    );
+    if (!pendingCancellationRequests.current) {
+      pendingCancellationRequests.current = currentRequests;
+      return;
+    }
+
+    const newRequests = [...currentRequests].filter(
+      ([bookingId, requestTimestamp]) =>
+        pendingCancellationRequests.current.get(bookingId) !== requestTimestamp,
+    );
+    pendingCancellationRequests.current = currentRequests;
+
+    if (newRequests.length) {
+      const booking = data.bookings.find(
+        (item) => item.id === newRequests[newRequests.length - 1][0],
+      );
+      window.dispatchEvent(
+        new CustomEvent("auth-notification", {
+          detail: {
+            message: `New cancellation request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "a tour"}.`,
+          },
+        }),
+      );
+    }
+  }, [bookingsLoaded, data.bookings]);
+
+  const pendingOperatorApplicationsCount = data.users.filter(
+    (user) => user.operatorApplicationStatus === "Pending",
+  ).length;
+  const pendingCancellationRequestsCount = data.bookings.filter(
+    (booking) => booking.cancellationStatus === "Requested",
+  ).length;
 
   async function reviewApplication(application, decision) {
     setUpdatingApplicationUserId(application.userId);
@@ -172,6 +253,8 @@ function Admin() {
       <AdminSidebar
         sections={sections}
         activeSection={section}
+        pendingOperatorApplicationsCount={pendingOperatorApplicationsCount}
+        pendingCancellationRequestsCount={pendingCancellationRequestsCount}
         onLogout={() => setShowLogoutModal(true)}
       />
       <main className="pl-20 md:pl-64">
@@ -195,9 +278,32 @@ function Admin() {
                 element={<AdminDashboardPage data={data} earnings={earnings} />}
               />
               <Route
-                path={sectionPaths["Tour Management"]}
+                path="tour-management"
+                element={<Navigate to="/admin/tour-packages" replace />}
+              />
+              <Route
+                path={sectionPaths["Tour Packages"]}
                 element={
                   <AdminTourManagementPage
+                    view="packages"
+                    data={data}
+                    onCreatePackage={createAdminPackage}
+                    onAddCategory={addTourCategory}
+                    onUpdateCategory={updateTourCategory}
+                    onSetCategoryActive={setTourCategoryActive}
+                    onReviewPackage={reviewTourPackage}
+                    onSetReviewVisibility={setReviewVisibility}
+                    onDeleteReview={removeReview}
+                    onResolveReviewReport={resolveReviewReport}
+                    onDeleteTourPackage={deleteTourPackage}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths.Reviews}
+                element={
+                  <AdminTourManagementPage
+                    view="reviews"
                     data={data}
                     onCreatePackage={createAdminPackage}
                     onAddCategory={addTourCategory}
@@ -227,9 +333,33 @@ function Admin() {
                 }
               />
               <Route
-                path={sectionPaths["Operator Management"]}
+                path="operator-management"
+                element={<Navigate to="/admin/operators" replace />}
+              />
+              <Route
+                path={sectionPaths.Operators}
                 element={
                   <AdminOperatorManagementPage
+                    view="operators"
+                    data={data}
+                    editingUser={editingUser}
+                    setEditingUser={setEditingUser}
+                    saveUser={saveUser}
+                    showModal={showUserModal}
+                    setShowModal={setShowUserModal}
+                    applications={operatorApplications}
+                    applicationsError={operatorApplicationsError}
+                    isLoadingApplications={isLoadingApplications}
+                    updatingUserId={updatingApplicationUserId}
+                    onReviewApplication={reviewApplication}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Host Applications"]}
+                element={
+                  <AdminOperatorManagementPage
+                    view="applications"
                     data={data}
                     editingUser={editingUser}
                     setEditingUser={setEditingUser}
@@ -259,7 +389,7 @@ function Admin() {
                 }
               />
               <Route
-                path={sectionPaths["Cancellation & Refunds"]}
+                path={sectionPaths["Cancellations & Refunds"]}
                 element={
                   <AdminCancellationRefundPage
                     bookings={data.bookings}

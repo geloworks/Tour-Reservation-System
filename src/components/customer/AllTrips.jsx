@@ -7,9 +7,7 @@ import { getPackageStartingPrice } from "../../utils/packagePricing.js";
 function AllTrips({
   tours,
   isLoading,
-  savedTours,
   isOwnedByCurrentUser,
-  onToggleSaved,
   onBook,
   onViewDetails,
   getBookingStatus,
@@ -246,9 +244,7 @@ function AllTrips({
               <TourCard
                 key={tour.id}
                 tour={tour}
-                isSaved={savedTours.includes(tour.id)}
                 isOwnedByCurrentUser={isOwnedByCurrentUser(tour)}
-                onToggleSaved={onToggleSaved}
                 onBook={onBook}
                 onViewDetails={onViewDetails}
                 bookingStatus={getBookingStatus?.(tour) || ""}

@@ -28,6 +28,8 @@ function useAdminDashboardData(section) {
   });
   const [errorMessage, setErrorMessage] = useState("");
   const [loading, setLoading] = useState(true);
+  const [activitiesLoaded, setActivitiesLoaded] = useState(false);
+  const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [operatorApplications, setOperatorApplications] = useState([]);
   const [operatorApplicationsError, setOperatorApplicationsError] = useState("");
   const [isLoadingApplications, setIsLoadingApplications] = useState(true);
@@ -45,6 +47,8 @@ function useAdminDashboardData(section) {
               ...item.data(),
             })),
           }));
+          if (name === "activities") setActivitiesLoaded(true);
+          if (name === "bookings") setBookingsLoaded(true);
           setLoading(false);
         },
         (error) => {
@@ -97,7 +101,7 @@ function useAdminDashboardData(section) {
   }, []);
 
   useEffect(() => {
-    if (section !== "Operator Management") return undefined;
+    if (!["Operators", "Host Applications"].includes(section)) return undefined;
     void Promise.resolve().then(refreshOperatorApplications);
     const intervalId = window.setInterval(refreshOperatorApplications, 30000);
     return () => window.clearInterval(intervalId);
@@ -109,6 +113,8 @@ function useAdminDashboardData(section) {
     errorMessage,
     setErrorMessage,
     loading,
+    activitiesLoaded,
+    bookingsLoaded,
     operatorApplications,
     setOperatorApplications,
     operatorApplicationsError,

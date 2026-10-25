@@ -365,6 +365,91 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
   );
 
   router.post(
+    "/api/customer/booking-checkout/cancel",
+    verifyFirebaseUser,
+    async (request, response) => {
+      const uid = request.firebaseUser.uid;
+      const reservationId = request.body?.reservationId;
+      const draftId = request.body?.draftId;
+      const isValidReservationId =
+        typeof reservationId === "string"
+        && reservationId.startsWith(`${uid}_`)
+        && /^[\w-]{1,180}$/.test(reservationId);
+      if (
+        !isValidReservationId
+        && (typeof draftId !== "string" || !/^[\w-]{1,80}$/.test(draftId))
+      ) {
+        return response.status(400).json({ error: "Invalid checkout draft." });
+      }
+
+      const checkoutReservationId = isValidReservationId
+        ? reservationId
+        : `${uid}_${draftId}`;
+      const reservationReference = db
+        .collection("bookingReservations")
+        .doc(checkoutReservationId);
+      try {
+        const reservationSnapshot = await reservationReference.get();
+        if (
+          !reservationSnapshot.exists
+          || reservationSnapshot.data().userId !== request.firebaseUser.uid
+          || reservationSnapshot.data().status !== "reserved"
+        ) {
+          return response.json({ cancelled: true });
+        }
+
+        const paymentIntentId = reservationSnapshot.data().paymentIntentId;
+        if (paymentIntentId) {
+          const paymentIntent = await stripe.paymentIntents.retrieve(
+            paymentIntentId,
+          );
+          if (paymentIntent.status === "succeeded") {
+            return response.status(409).json({
+              error: "Payment has already completed. Check My bookings before leaving checkout.",
+            });
+          }
+          if (paymentIntent.status !== "canceled") {
+            await stripe.paymentIntents.cancel(paymentIntentId);
+          }
+        }
+
+        const wasCancelled = await db.runTransaction(async (transaction) => {
+          const currentReservation = await transaction.get(reservationReference);
+          if (
+            !currentReservation.exists
+            || currentReservation.data().userId !== request.firebaseUser.uid
+            || currentReservation.data().status !== "reserved"
+          ) {
+            return true;
+          }
+          if (
+            currentReservation.data().paymentIntentId
+            && currentReservation.data().paymentIntentId !== paymentIntentId
+          ) {
+            return false;
+          }
+          transaction.update(reservationReference, {
+            status: "cancelled",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          return true;
+        });
+        if (!wasCancelled) {
+          return response.status(409).json({
+            error: "A payment attempt is still being prepared. Please try again.",
+          });
+        }
+        return response.json({ cancelled: true });
+      } catch (error) {
+        console.error("Unable to cancel unpaid booking checkout:", error);
+        return response.status(500).json({
+          error: "Unable to cancel the unpaid checkout. Please try again.",
+        });
+      }
+    },
+  );
+
+  router.post(
     "/api/create-payment-intent",
     verifyFirebaseUser,
     async (request, response) => {
@@ -496,27 +581,6 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             .json({ error: "This tour is not available for payment." });
         }
 
-        const reservationId = `${request.firebaseUser.uid}_${draftId}`;
-        const previousReservation = await db
-          .collection("bookingReservations")
-          .doc(reservationId)
-          .get();
-        const previousPaymentIntentId =
-          previousReservation.data()?.paymentIntentId;
-        if (previousPaymentIntentId) {
-          const previousPaymentIntent = await stripe.paymentIntents.retrieve(
-            previousPaymentIntentId,
-          );
-          if (
-            previousPaymentIntent.status === "succeeded"
-            && previousPaymentIntent.client_secret
-          ) {
-            return response.json({
-              clientSecret: previousPaymentIntent.client_secret,
-            });
-          }
-        }
-
         let reservation;
         try {
           reservation = await reserveBookingCapacity({
@@ -544,6 +608,48 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
           throw error;
         }
 
+        let replacedPaymentIntentId = "";
+        if (reservation.paymentIntentId) {
+          const existingPaymentIntent = await stripe.paymentIntents.retrieve(
+            reservation.paymentIntentId,
+          );
+          if (existingPaymentIntent.status === "succeeded") {
+            await recordPaidBooking({
+              admin,
+              db,
+              paymentIntent: existingPaymentIntent,
+            });
+            return response.json({ confirmed: true });
+          }
+          if (existingPaymentIntent.status !== "canceled") {
+            return response.json({
+              clientSecret: existingPaymentIntent.client_secret,
+              amount: existingPaymentIntent.amount / 100,
+              guests: Number(
+                existingPaymentIntent.metadata?.guests || reservation.guests,
+              ),
+              reservationId: reservation.reservationId,
+            });
+          }
+
+          replacedPaymentIntentId = existingPaymentIntent.id;
+          await db.collection("bookingReservations")
+            .doc(reservation.reservationId)
+            .set({
+              status: "cancelled",
+              paymentIntentId: admin.firestore.FieldValue.delete(),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+          reservation = await reserveBookingCapacity({
+            admin,
+            db,
+            tourId,
+            userId: request.firebaseUser.uid,
+            draftId,
+            guests: guestCount,
+          });
+        }
+
         const paymentIntent = await stripe.paymentIntents.create(
           {
             amount: Math.round(Math.max(0, totalAmount) * 100),
@@ -565,9 +671,17 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
               tourName: String(tour.name || "Tour package").slice(0, 100),
               place: String(tour.place || "").slice(0, 100),
               tourDate: String(tour.date || "").slice(0, 50),
-              guests: String(guestCount),
-              adults: String(usesAgePricing ? adultCount : 0),
-              children: String(usesAgePricing ? childCount : 0),
+              guests: String(reservation.guests),
+              adults: String(
+                usesAgePricing
+                  ? Math.min(adultCount, reservation.guests)
+                  : 0,
+              ),
+              children: String(
+                usesAgePricing
+                  ? Math.max(0, reservation.guests - adultCount)
+                  : 0,
+              ),
               cancellationPolicy: String(tour.cancellationPolicy || "").slice(0, 40),
               cancellationRefundPercentage: String(
                 tour.cancellationRefundPercentage !== null
@@ -585,17 +699,44 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             },
           },
           {
-            idempotencyKey: `payment-${request.firebaseUser.uid}-${draftId}`,
+            idempotencyKey:
+              `payment-${request.firebaseUser.uid}-${reservation.reservationId}-${replacedPaymentIntentId || "new"}`,
           },
         );
-        await db.collection("bookingReservations")
-          .doc(reservation.reservationId)
-          .set({
-            paymentIntentId: paymentIntent.id,
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          }, { merge: true });
+        const paymentIntentSaved = await db.runTransaction(async (transaction) => {
+          const currentReservation = await transaction.get(
+            db.collection("bookingReservations").doc(reservation.reservationId),
+          );
+          if (
+            !currentReservation.exists
+            || currentReservation.data().status !== "reserved"
+          ) {
+            return false;
+          }
+          transaction.update(
+            db.collection("bookingReservations").doc(reservation.reservationId),
+            {
+              paymentIntentId: paymentIntent.id,
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+          );
+          return true;
+        });
+        if (!paymentIntentSaved) {
+          if (paymentIntent.status !== "canceled") {
+            await stripe.paymentIntents.cancel(paymentIntent.id);
+          }
+          return response.status(409).json({
+            error: "This checkout was cancelled before payment could be prepared.",
+          });
+        }
 
-        return response.json({ clientSecret: paymentIntent.client_secret });
+        return response.json({
+          clientSecret: paymentIntent.client_secret,
+          amount: paymentIntent.amount / 100,
+          guests: reservation.guests,
+          reservationId: reservation.reservationId,
+        });
       } catch (error) {
         console.error("Unable to create Stripe PaymentIntent:", error);
         return response

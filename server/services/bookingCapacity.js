@@ -138,8 +138,7 @@ async function reserveBookingCapacity({
         && bookingDate === departureDate
         && bookingConsumesCapacity(booking);
     });
-    const duplicateReservation = reservations.docs.some((reservation) => {
-      if (reservation.id === reservationId) return false;
+    const activeReservation = reservations.docs.find((reservation) => {
       const data = reservation.data();
       return data.userId === userId
         && data.status === "reserved"
@@ -147,20 +146,29 @@ async function reserveBookingCapacity({
         && String(data.departureDate || departureDate).slice(0, 10)
           === departureDate;
     });
-    if (duplicateBooking || duplicateReservation) {
+    if (duplicateBooking) {
       throw Object.assign(
         new Error("You already have an active booking for this tour departure. Check My bookings instead of booking again."),
         { code: "DUPLICATE_ACTIVE_BOOKING" },
       );
     }
+    const reservationToUse = activeReservation || {
+      id: reservationId,
+      data: () => reservationSnapshot.data() || {},
+    };
+    const reservationData = reservationToUse.data();
     const reservedGuests = getReservedGuestCount(
       reservations,
       now,
-      reservationId,
+      reservationToUse.id,
     );
+    const reservationGuests =
+      reservationData.paymentIntentId && reservationData.guests
+        ? Number(reservationData.guests)
+        : guests;
     const capacity = Number(currentTour.capacity);
     if (Number.isInteger(capacity)) {
-      if (bookedGuests + reservedGuests + guests > capacity) {
+      if (bookedGuests + reservedGuests + reservationGuests > capacity) {
         throw capacityError();
       }
     }
@@ -171,28 +179,37 @@ async function reserveBookingCapacity({
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
     transaction.set(
-      reservationReference,
+      db.collection("bookingReservations").doc(reservationToUse.id),
       {
-        reservationId,
+        reservationId: reservationToUse.id,
         userId,
         tourId,
         departureDate,
-        guests,
+        guests: reservationGuests,
         status: "reserved",
         expiresAt: admin.firestore.Timestamp.fromMillis(
           Date.now() + RESERVATION_DURATION_MS,
         ),
-        ...(reservationSnapshot.data()?.paymentIntentId
-          ? { paymentIntentId: reservationSnapshot.data().paymentIntentId }
-          : {}),
+        ...(reservationData.status === "reserved" && reservationData.paymentIntentId
+          ? { paymentIntentId: reservationData.paymentIntentId }
+          : { paymentIntentId: admin.firestore.FieldValue.delete() }
+        ),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
       { merge: true },
     );
-    return currentTour;
+    return {
+      tour: currentTour,
+      reservationId: reservationToUse.id,
+      paymentIntentId:
+        reservationData.status === "reserved"
+          ? reservationData.paymentIntentId || ""
+          : "",
+      guests: reservationGuests,
+    };
   });
 
-  return { reservationId, tour };
+  return tour;
 }
 
 async function recordBookingWithinCapacity({

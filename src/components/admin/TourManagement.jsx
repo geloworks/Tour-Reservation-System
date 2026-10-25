@@ -6,6 +6,7 @@ import { ReviewModeration } from "./ReviewModeration.jsx";
 import { TourPackageManagement } from "./TourPackageManagement.jsx";
 
 export function Tours({
+  view = "packages",
   packages,
   categories,
   operators,
@@ -25,51 +26,56 @@ export function Tours({
   const [showPackageWizard, setShowPackageWizard] = useState(false);
   return (
     <div className="space-y-4">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-lg font-semibold">Tour packages</h2>
-          <p className="mt-1 text-sm text-[#7b8980]">Create packages and review operator submissions.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setShowCategoryManager(true)}
-            className="rounded-xl border border-[#dfe7df] bg-white px-5 py-3 text-sm font-semibold text-[#315b47] hover:bg-[#f5f8f3]"
-          >
-            Manage categories
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPackageWizard(true)}
-            className="rounded-xl bg-[#315b47] px-5 py-3 text-sm font-semibold text-white hover:bg-[#244936]"
-          >
-            Create tour package
-          </button>
-        </div>
-      </div>
-      <section className="space-y-4">
-        <TourPackageManagement
-          packages={packages}
-          onReview={onReviewPackage}
-          onDeleteTourPackage={onDeleteTourPackage}
-        />
-      </section>
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold">Customer reviews & reports</h2>
-          <p className="mt-1 text-sm text-[#7b8980]">
-            Moderate customer feedback and review reports for tours.
-          </p>
-        </div>
-        <ReviewModeration
-          reviews={reviews}
-          reports={reviewReports}
-          onSetVisibility={onSetReviewVisibility}
-          onDeleteReview={onDeleteReview}
-          onResolveReport={onResolveReviewReport}
-        />
-      </section>
-      {showCategoryManager && (
+      {view === "packages" ? (
+        <>
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-semibold">Tour packages</h2>
+              <p className="mt-1 text-sm text-[#7b8980]">Create packages and review operator submissions.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCategoryManager(true)}
+                className="rounded-xl border border-[#dfe7df] bg-white px-5 py-3 text-sm font-semibold text-[#315b47] hover:bg-[#f5f8f3]"
+              >
+                Manage categories
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPackageWizard(true)}
+                className="rounded-xl bg-[#315b47] px-5 py-3 text-sm font-semibold text-white hover:bg-[#244936]"
+              >
+                Create tour package
+              </button>
+            </div>
+          </div>
+          <section className="space-y-4">
+            <TourPackageManagement
+              packages={packages}
+              onReview={onReviewPackage}
+              onDeleteTourPackage={onDeleteTourPackage}
+            />
+          </section>
+        </>
+      ) : (
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Customer reviews & reports</h2>
+            <p className="mt-1 text-sm text-[#7b8980]">
+              Moderate customer feedback and review reports for tours.
+            </p>
+          </div>
+          <ReviewModeration
+            reviews={reviews}
+            reports={reviewReports}
+            onSetVisibility={onSetReviewVisibility}
+            onDeleteReview={onDeleteReview}
+            onResolveReport={onResolveReviewReport}
+          />
+        </section>
+      )}
+      {view === "packages" && showCategoryManager && (
         <Modal
           title="Manage tour categories"
           zIndexClass="z-[70]"
@@ -83,7 +89,7 @@ export function Tours({
           />
         </Modal>
       )}
-      {showPackageWizard && (
+      {view === "packages" && showPackageWizard && (
         <AdminPackageWizard
           categories={categories}
           operators={operators}

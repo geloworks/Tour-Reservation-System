@@ -43,21 +43,20 @@ import { notifySuccess } from "../../utils/notifications.js";
 const sections = [
   "Dashboard",
   "Tour Packages",
-  "Departures",
-  "Booking Requests",
-  "Modification Requests",
+  "Tour Operations",
+  "Booking Management",
   "Earnings & Reports",
-  "Pending Tours",
 ];
 
 const sectionPaths = {
   Dashboard: "dashboard",
-  "Tour Packages": "tour-packages",
+  "My Packages": "my-packages",
+  Reviews: "reviews",
   Departures: "departures",
+  "Pending Tours": "pending-tours",
   "Booking Requests": "booking-requests",
   "Modification Requests": "modification-requests",
   "Earnings & Reports": "earnings-reports",
-  "Pending Tours": "pending-tours",
 };
 
 const initialData = {
@@ -572,9 +571,30 @@ function Staff({ user }) {
                 }
               />
               <Route
-                path={sectionPaths["Tour Packages"]}
+                path="tour-packages"
+                element={<Navigate to="/staff/my-packages" replace />}
+              />
+              <Route
+                path={sectionPaths["My Packages"]}
                 element={
                   <StaffTourPackages
+                    view="packages"
+                    categories={data.categories}
+                    user={user}
+                    packages={data.packages}
+                    bookings={data.bookings}
+                    reviews={data.reviews}
+                    onCreatePackage={createPackage}
+                    onUpdatePackage={updatePackage}
+                    onDeletePackage={removePackage}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths.Reviews}
+                element={
+                  <StaffTourPackages
+                    view="reviews"
                     categories={data.categories}
                     user={user}
                     packages={data.packages}

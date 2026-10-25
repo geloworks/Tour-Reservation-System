@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { auth } from "../../services/firebase/firebase.js";
 import { Link } from "react-router-dom";
 import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import EditNoteOutlinedIcon from "@mui/icons-material/EditNoteOutlined";
@@ -9,11 +11,13 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
+import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
 import logo from "../../assets/logo-128.jpg";
 
 const sectionRoutes = {
   Dashboard: "dashboard",
-  "Tour Packages": "tour-packages",
+  "My Packages": "my-packages",
+  Reviews: "reviews",
   Departures: "departures",
   "Booking Requests": "booking-requests",
   "Modification Requests": "modification-requests",
@@ -21,17 +25,48 @@ const sectionRoutes = {
   "Pending Tours": "pending-tours",
 };
 
+const navigationGroups = {
+  "Tour Packages": ["My Packages", "Reviews"],
+  "Tour Operations": ["Departures", "Pending Tours"],
+  "Booking Management": ["Booking Requests", "Modification Requests"],
+};
+
 const sectionIcons = {
   Dashboard: DashboardOutlinedIcon,
   "Tour Packages": MapOutlinedIcon,
+  "My Packages": MapOutlinedIcon,
+  Reviews: RateReviewOutlinedIcon,
   Departures: CalendarMonthOutlinedIcon,
   "Booking Requests": BookOnlineOutlinedIcon,
   "Modification Requests": EditNoteOutlinedIcon,
   "Earnings & Reports": AnalyticsOutlinedIcon,
   "Pending Tours": FactCheckOutlinedIcon,
+  "Tour Operations": CalendarMonthOutlinedIcon,
+  "Booking Management": BookOnlineOutlinedIcon,
 };
 
 function StaffSidebar({ sections, activeSection, onLogout }) {
+  const [expandedGroups, setExpandedGroups] = useState({});
+
+  function renderSectionLink(item, nested = false) {
+    const SectionIcon = sectionIcons[item];
+    const isActive = activeSection === item;
+    return (
+      <Link
+        key={item}
+        to={`/staff/${sectionRoutes[item]}`}
+        aria-label={item}
+        aria-current={isActive ? "page" : undefined}
+        className={`flex w-full items-center justify-center gap-3 rounded-xl text-sm font-medium transition md:justify-start ${nested ? "py-2 pl-3 pr-2 md:py-2 md:pl-11 md:pr-3" : "px-2 py-3 md:px-4"} ${isActive ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
+      >
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${isActive ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
+          <SectionIcon sx={{ fontSize: 17 }} aria-hidden="true" />
+        </span>
+        <span className="hidden min-w-0 flex-1 truncate md:inline">{item}</span>
+      </Link>
+    );
+  }
+
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[#e3e9e3] bg-white md:w-64">
       <div className="flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
@@ -56,25 +91,45 @@ function StaffSidebar({ sections, activeSection, onLogout }) {
         Staff menu
       </p>
       <nav className="space-y-1 px-3">
-        {sections.map((item) => (
-          <Link
-            key={item}
-            to={`/staff/${sectionRoutes[item]}`}
-            aria-label={item}
-            aria-current={activeSection === item ? "page" : undefined}
-            className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${activeSection === item ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
-          >
-            <span
-              className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${activeSection === item ? "bg-white/15" : "bg-[#f0f4ef]"}`}
-            >
-              {(() => {
-                const SectionIcon = sectionIcons[item];
-                return <SectionIcon sx={{ fontSize: 17 }} aria-hidden="true" />;
-              })()}
-            </span>
-            <span className="hidden md:inline">{item}</span>
-          </Link>
-        ))}
+        {sections.map((item) => {
+          const children = navigationGroups[item];
+          if (!children) return renderSectionLink(item);
+
+          const isActiveGroup = children.includes(activeSection);
+          const isExpanded = expandedGroups[item] ?? isActiveGroup;
+          const GroupIcon = sectionIcons[item];
+          return (
+            <div key={item}>
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-label={item}
+                onClick={() =>
+                  setExpandedGroups((current) => ({
+                    ...current,
+                    [item]: !isExpanded,
+                  }))
+                }
+                className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${isActiveGroup ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
+              >
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${isActiveGroup ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
+                  <GroupIcon sx={{ fontSize: 17 }} aria-hidden="true" />
+                </span>
+                <span className="hidden min-w-0 flex-1 text-left md:inline">{item}</span>
+                <ExpandMoreRoundedIcon
+                  sx={{ fontSize: 18 }}
+                  className={`hidden transition-transform md:inline ${isExpanded ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {isExpanded && (
+                <div className="mt-1 space-y-1">
+                  {children.map((child) => renderSectionLink(child, true))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
       <div className="mt-auto border-t border-[#e3e9e3] p-4 text-center md:text-left">
         <p className="hidden truncate text-[11px] text-[#879289] md:block">

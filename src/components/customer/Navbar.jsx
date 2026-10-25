@@ -15,12 +15,20 @@ import logo from "../../assets/logo-128.jpg";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { getUserDisplayName } from "../../utils/adminUtils.js";
 import { getBookingNotificationHistory } from "../../utils/bookingNotificationHistory.js";
+import { getOperatorApplicationNotifications } from "../../utils/operatorApplicationNotifications.js";
 
 const AuthModal = lazy(() => import("./AuthModal.jsx"));
 
 function bookingNotificationTimestamp(booking) {
   return getBookingNotificationHistory(booking).reduce(
     (latest, event) => Math.max(latest, event.createdAt.getTime()),
+    0,
+  );
+}
+
+function operatorApplicationNotificationTimestamp(profile) {
+  return getOperatorApplicationNotifications(profile).reduce(
+    (latest, notification) => Math.max(latest, notification.createdAt.getTime()),
     0,
   );
 }
@@ -107,6 +115,37 @@ function Navbar() {
   }, [user]);
 
   useEffect(() => {
+    if (
+      !user
+      || currentPath === "/notifications"
+      || profileState?.uid !== user.uid
+    ) {
+      return;
+    }
+
+    const latestNotification = getOperatorApplicationNotifications(
+      profileState.profile,
+    ).at(-1);
+    if (!latestNotification) return;
+
+    const notificationKey =
+      `${latestNotification.status}-${latestNotification.createdAt.getTime()}`;
+    const storageKey = `operator-application-notification-shown-${user.uid}`;
+    try {
+      if (localStorage.getItem(storageKey) === notificationKey) return;
+      localStorage.setItem(storageKey, notificationKey);
+    } catch (error) {
+      console.error("Unable to save operator application notification state:", error);
+    }
+
+    window.dispatchEvent(
+      new CustomEvent("auth-notification", {
+        detail: { message: latestNotification.message },
+      }),
+    );
+  }, [user, currentPath, profileState]);
+
+  useEffect(() => {
     if (!user) {
       return undefined;
     }
@@ -122,7 +161,9 @@ function Navbar() {
         const latestNotification = snapshot.docs.reduce(
           (latest, booking) =>
             Math.max(latest, bookingNotificationTimestamp(booking.data())),
-          0,
+          operatorApplicationNotificationTimestamp(
+            profileState?.uid === user.uid ? profileState.profile : null,
+          ),
         );
         let lastSeen = 0;
         try {
@@ -147,7 +188,7 @@ function Navbar() {
       },
       (error) => console.error("Unable to load notification badge:", error),
     );
-  }, [user, currentPath]);
+  }, [user, currentPath, profileState]);
 
   useEffect(() => {
     function openAuth(event) {

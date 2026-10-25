@@ -258,6 +258,11 @@ function CustomerBookings() {
   const navigate = useNavigate();
   const [user, setUser] = useState(undefined);
   const [bookings, setBookings] = useState([]);
+  const [bookingSearch, setBookingSearch] = useState("");
+  const [bookingStatusFilter, setBookingStatusFilter] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
+  const [departureFrom, setDepartureFrom] = useState("");
+  const [departureTo, setDepartureTo] = useState("");
   const [error, setError] = useState("");
   const [paymentReturnError, setPaymentReturnError] = useState("");
   const [requestingCancellationId, setRequestingCancellationId] = useState(null);
@@ -535,9 +540,49 @@ function CustomerBookings() {
     }
   }
 
+  const bookingStatuses = [...new Set(
+    bookings.map((booking) => String(booking.status || "Pending")),
+  )].sort((first, second) => first.localeCompare(second));
+  const paymentStatuses = [...new Set(
+    bookings
+      .map((booking) => String(booking.paymentStatus || "").trim())
+      .filter(Boolean),
+  )].sort((first, second) => first.localeCompare(second));
+  const searchQuery = bookingSearch.trim().toLowerCase();
+  const filteredBookings = useMemo(
+    () => bookings.filter((booking) => {
+      const searchableText = [
+        booking.id,
+        booking.tourName,
+        booking.place,
+        booking.tourId,
+        booking.packageId,
+        booking.notes,
+      ].filter(Boolean).join(" ").toLowerCase();
+      const bookingStatus = String(booking.status || "Pending");
+      const paymentStatus = String(booking.paymentStatus || "").trim();
+      const departureDate = String(booking.tourDate || "").slice(0, 10);
+
+      return (
+        (!searchQuery || searchableText.includes(searchQuery))
+        && (!bookingStatusFilter || bookingStatus === bookingStatusFilter)
+        && (!paymentStatusFilter || paymentStatus === paymentStatusFilter)
+        && (!departureFrom || (departureDate && departureDate >= departureFrom))
+        && (!departureTo || (departureDate && departureDate <= departureTo))
+      );
+    }),
+    [
+      bookings,
+      searchQuery,
+      bookingStatusFilter,
+      paymentStatusFilter,
+      departureFrom,
+      departureTo,
+    ],
+  );
   const { upcoming, history } = useMemo(() => {
     const pastStatuses = new Set(["cancelled", "completed", "declined"]);
-    return bookings.reduce(
+    return filteredBookings.reduce(
       (groups, booking) => {
         if (pastStatuses.has(String(booking.status || "").toLowerCase())) {
           groups.history.push(booking);
@@ -548,7 +593,20 @@ function CustomerBookings() {
       },
       { upcoming: [], history: [] },
     );
-  }, [bookings]);
+  }, [filteredBookings]);
+  const hasBookingFilters = bookingSearch
+    || bookingStatusFilter
+    || paymentStatusFilter
+    || departureFrom
+    || departureTo;
+
+  function clearBookingFilters() {
+    setBookingSearch("");
+    setBookingStatusFilter("");
+    setPaymentStatusFilter("");
+    setDepartureFrom("");
+    setDepartureTo("");
+  }
 
   return (
     <div className="min-h-screen bg-[#fcfaf6] text-[#20231f]">
@@ -619,6 +677,81 @@ function CustomerBookings() {
           </p>
         ) : (
           <div className="mt-10 space-y-12">
+            <section className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                <label className="text-xs font-semibold text-[#59675e] sm:col-span-2 xl:col-span-1">
+                  Search bookings
+                  <input
+                    type="search"
+                    value={bookingSearch}
+                    onChange={(event) => setBookingSearch(event.target.value)}
+                    placeholder="Tour, destination, or booking ID"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe7df] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-[#59675e]">
+                  Booking status
+                  <select
+                    value={bookingStatusFilter}
+                    onChange={(event) => setBookingStatusFilter(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe7df] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+                  >
+                    <option value="">All statuses</option>
+                    {bookingStatuses.map((status) => (
+                      <option key={status} value={status}>{status}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-[#59675e]">
+                  Payment status
+                  <select
+                    value={paymentStatusFilter}
+                    onChange={(event) => setPaymentStatusFilter(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe7df] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+                  >
+                    <option value="">All payment statuses</option>
+                    {paymentStatuses.map((status) => (
+                      <option key={status} value={status}>{status}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-[#59675e]">
+                  Departure from
+                  <input
+                    type="date"
+                    value={departureFrom}
+                    max={departureTo || undefined}
+                    onChange={(event) => setDepartureFrom(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe7df] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-[#59675e]">
+                  Departure to
+                  <input
+                    type="date"
+                    value={departureTo}
+                    min={departureFrom || undefined}
+                    onChange={(event) => setDepartureTo(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#dfe7df] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+                  />
+                </label>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[#718078]" aria-live="polite">
+                  Showing {filteredBookings.length} of {bookings.length}{" "}
+                  {bookings.length === 1 ? "booking" : "bookings"}
+                </p>
+                {hasBookingFilters && (
+                  <button
+                    type="button"
+                    onClick={clearBookingFilters}
+                    className="text-xs font-semibold text-[#315b47] underline underline-offset-4"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            </section>
             <section>
               <div className="mb-5 flex items-center justify-between">
                 <h2 className="font-serif text-3xl">Upcoming bookings</h2>
@@ -651,7 +784,9 @@ function CustomerBookings() {
                   ))}
                 </div>
               ) : (
-                <EmptyBookings message="You do not have any upcoming bookings." />
+                <EmptyBookings message={hasBookingFilters
+                  ? "No upcoming bookings match your search and filters."
+                  : "You do not have any upcoming bookings."} />
               )}
             </section>
             <section>
@@ -686,7 +821,9 @@ function CustomerBookings() {
                   ))}
                 </div>
               ) : (
-                <EmptyBookings message="Your completed or cancelled bookings will appear here." />
+                <EmptyBookings message={hasBookingFilters
+                  ? "No booking history matches your search and filters."
+                  : "Your completed or cancelled bookings will appear here."} />
               )}
             </section>
           </div>

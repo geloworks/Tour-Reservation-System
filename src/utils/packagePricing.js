@@ -33,3 +33,13 @@ export function getPackageStartingPrice(tourPackage) {
     Number.isFinite(Number(tourPackage.adultPrice)) ? 0 : 0,
   );
 }
+
+export function getPackageStartingPriceBeforeDiscount(tourPackage) {
+  return getPackageStartingPrice({
+    ...tourPackage,
+    discount: {
+      ...tourPackage.discount,
+      value: 0,
+    },
+  });
+}

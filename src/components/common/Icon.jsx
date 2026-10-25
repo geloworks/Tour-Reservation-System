@@ -1,7 +1,7 @@
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import FavoriteBorderRoundedIcon from "@mui/icons-material/FavoriteBorderRounded";
+import FullscreenRoundedIcon from "@mui/icons-material/FullscreenRounded";
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
 import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
@@ -16,7 +16,7 @@ const icons = {
   arrowRight: ArrowForwardRoundedIcon,
   calendar: CalendarTodayOutlinedIcon,
   close: CloseRoundedIcon,
-  heart: FavoriteBorderRoundedIcon,
+  fullscreen: FullscreenRoundedIcon,
   chevronDown: KeyboardArrowDownRoundedIcon,
   menu: MenuRoundedIcon,
   notifications: NotificationsNoneOutlinedIcon,

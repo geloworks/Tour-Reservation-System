@@ -1,18 +1,28 @@
 import Icon from "../common/Icon.jsx";
 import { peso } from "../../utils/formatters.js";
-import { getPackageStartingPrice } from "../../utils/packagePricing.js";
+import {
+  getPackageStartingPrice,
+  getPackageStartingPriceBeforeDiscount,
+} from "../../utils/packagePricing.js";
 
 function TourCard({
   tour,
-  isSaved,
   isOwnedByCurrentUser,
-  onToggleSaved,
   onBook,
   onViewDetails,
   bookingStatus = "",
   isCheckingBookings = false,
   bookingRestriction = "",
 }) {
+  const discountValue = Number(tour.discount?.value);
+  const startingPrice = getPackageStartingPrice(tour);
+  const originalStartingPrice = getPackageStartingPriceBeforeDiscount(tour);
+  const hasDiscount = Number.isFinite(discountValue)
+    && discountValue > 0
+    && startingPrice < originalStartingPrice;
+  const discountLabel = tour.discount?.type === "percent"
+    ? `${Math.min(discountValue, 100)}% OFF`
+    : "PROMO";
   const bookingLabel = bookingRestriction
     ? bookingRestriction === "Admin accounts cannot book trips."
       ? "Admin booking unavailable"
@@ -56,18 +66,11 @@ function TourCard({
         <span className="absolute left-3.5 top-3.5 rounded-full bg-[#fcfaf6]/95 px-3 py-1.5 text-[10px] font-semibold text-[#435442]">
           {tour.category}
         </span>
-        <button
-          type="button"
-          aria-label={`${isSaved ? "Remove" : "Save"} ${tour.name}`}
-          aria-pressed={isSaved}
-          onClick={() => onToggleSaved(tour.id)}
-          className={`absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full transition ${isSaved
-            ? "bg-[#315b47] text-white"
-            : "bg-[#fcfaf6]/95 text-[#555950] hover:text-[#315b47]"
-            }`}
-        >
-          <Icon name="heart" size={17} />
-        </button>
+        {hasDiscount && (
+          <span className="absolute right-3.5 top-3.5 rounded-full bg-[#a24a43] px-3 py-1.5 text-[10px] font-bold tracking-wide text-white shadow-sm">
+            {discountLabel}
+          </span>
+        )}
       </div>
       {tour.imageSource && (
         <a
@@ -111,8 +114,15 @@ function TourCard({
             </div>
           )}
           <div className="mt-2 text-[13px] font-semibold">
-            {peso.format(getPackageStartingPrice(tour))}
-            <span className="font-normal text-[#81827b]"> / adult</span>
+            {hasDiscount && (
+              <span className="mr-1.5 text-[11px] font-normal text-[#81827b] line-through">
+                {peso.format(originalStartingPrice)}
+              </span>
+            )}
+            <span className={hasDiscount ? "text-[#a24a43]" : ""}>
+              {peso.format(startingPrice)}
+              <span className="font-normal text-[#81827b]"> / adult</span>
+            </span>
           </div>
         </div>
       </div>

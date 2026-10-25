@@ -1,6 +1,7 @@
 import { onAuthStateChanged } from "firebase/auth";
 import {
   collection,
+  doc,
   onSnapshot,
   query,
   where,
@@ -11,6 +12,7 @@ import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
 import { getBookingNotificationHistory } from "../../utils/bookingNotificationHistory.js";
+import { getOperatorApplicationNotifications } from "../../utils/operatorApplicationNotifications.js";
 
 const EVENT_TYPE_LABELS = {
   payment: "Payment",
@@ -19,6 +21,7 @@ const EVENT_TYPE_LABELS = {
   cancellation: "Cancellation",
   refund: "Refund",
   departure: "Departure",
+  operator_application: "Operator application",
 };
 
 function formatDate(value) {
@@ -33,7 +36,10 @@ function CustomerNotifications() {
   const [user, setUser] = useState(undefined);
   const [bookings, setBookings] = useState([]);
   const [loadedUserId, setLoadedUserId] = useState(null);
-  const [error, setError] = useState("");
+  const [profileState, setProfileState] = useState(null);
+  const [loadedProfileUserId, setLoadedProfileUserId] = useState(null);
+  const [bookingsError, setBookingsError] = useState("");
+  const [profileError, setProfileError] = useState("");
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
 
@@ -51,17 +57,36 @@ function CustomerNotifications() {
           snapshot.docs
             .map((item) => ({ id: item.id, ...item.data() })),
         );
-        setError("");
+        setBookingsError("");
         setLoadedUserId(user.uid);
       },
       (snapshotError) => {
         console.error("Unable to load customer booking notifications:", snapshotError);
-        setError("We could not load your notifications. Please try again later.");
+        setBookingsError("We could not load your notifications. Please try again later.");
         setLoadedUserId(user.uid);
       },
     );
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return undefined;
+
+    return onSnapshot(
+      doc(db, "users", user.uid),
+      (snapshot) => {
+        setProfileState(snapshot.exists() ? snapshot.data() : null);
+        setProfileError("");
+        setLoadedProfileUserId(user.uid);
+      },
+      (snapshotError) => {
+        console.error("Unable to load operator application notifications:", snapshotError);
+        setProfileError("We could not load your notifications. Please try again later.");
+        setLoadedProfileUserId(user.uid);
+      },
+    );
+  }, [user]);
+
+  const error = bookingsError || profileError;
   const notifications = bookings
     .flatMap((booking) =>
       getBookingNotificationHistory(booking).map((event) => ({
@@ -70,6 +95,18 @@ function CustomerNotifications() {
         bookingName: booking.tourName || "Tour booking",
         place: booking.place || "Reservation update",
       })),
+    )
+    .concat(
+      user
+      && loadedProfileUserId === user.uid
+      && profileState
+        ? getOperatorApplicationNotifications(profileState).map((notification) => ({
+            ...notification,
+            bookingName: notification.businessName
+              || "Tour operator application",
+            place: "Operator application",
+          }))
+        : [],
     )
     .sort((first, second) => second.createdAt - first.createdAt);
 
@@ -84,7 +121,7 @@ function CustomerNotifications() {
           Notifications
         </h1>
         <p className="mt-3 max-w-xl text-sm leading-6 text-[#7a7b75]">
-          A chronological history of payment, booking, modification, cancellation, refund, and departure updates.
+          A chronological history of booking updates and tour operator application decisions.
         </p>
 
         {user === undefined ? (
@@ -98,7 +135,7 @@ function CustomerNotifications() {
           <div className="mt-10 rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
             <h2 className="font-serif text-2xl">Sign in to view notifications</h2>
             <p className="mt-2 text-sm text-[#7a7b75]">
-              Booking updates are available after you sign in.
+              Account updates are available after you sign in.
             </p>
             <button
               type="button"
@@ -112,7 +149,7 @@ function CustomerNotifications() {
               Log in
             </button>
           </div>
-        ) : loadedUserId !== user.uid ? (
+        ) : loadedUserId !== user.uid || loadedProfileUserId !== user.uid ? (
           <div
             className="mt-10 rounded-2xl border border-[#e3e9e3] bg-white px-6 py-14 text-center text-sm text-[#7a8780]"
             role="status"
@@ -127,7 +164,7 @@ function CustomerNotifications() {
             {error}
           </p>
         ) : notifications.length ? (
-          <section className="mt-10 space-y-4" aria-label="Booking updates">
+          <section className="mt-10 space-y-4" aria-label="Account updates">
             {notifications.map((notification) => {
               return (
                 <article
@@ -158,12 +195,16 @@ function CustomerNotifications() {
                       {formatDate(notification.createdAt)}
                     </time>
                     <Link
-                      to={`/bookings${notification.type === "departure" && notification.status === "Completed" ? `#booking-${encodeURIComponent(notification.bookingId)}` : ""}`}
+                      to={notification.type === "operator_application"
+                        ? "/operator-application"
+                        : `/bookings${notification.type === "departure" && notification.status === "Completed" ? `#booking-${encodeURIComponent(notification.bookingId)}` : ""}`}
                       className="text-xs font-semibold text-[#315b47] hover:underline"
                     >
-                      {notification.type === "departure" && notification.status === "Completed"
-                        ? "Review this tour"
-                        : "View my bookings"}
+                      {notification.type === "operator_application"
+                        ? "View application status"
+                        : notification.type === "departure" && notification.status === "Completed"
+                          ? "Review this tour"
+                          : "View my bookings"}
                     </Link>
                   </div>
                 </article>
@@ -174,7 +215,7 @@ function CustomerNotifications() {
           <div className="mt-10 rounded-2xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
             <h2 className="font-serif text-2xl">You’re all caught up</h2>
             <p className="mt-2 text-sm text-[#7a7b75]">
-              Updates about your bookings will appear here as they happen.
+              Booking and application updates will appear here as they happen.
             </p>
           </div>
         )}

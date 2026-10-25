@@ -2,6 +2,7 @@ import { Tours } from "../../components/admin/AdminContent.jsx";
 import { isOperatorRole } from "../../utils/adminUtils.js";
 
 function AdminTourManagementPage({
+  view,
   data,
   onCreatePackage,
   onAddCategory,
@@ -22,6 +23,7 @@ function AdminTourManagementPage({
 
   return (
     <Tours
+      view={view}
       packages={data.tourPackages}
       categories={data.categories}
       operators={operators}

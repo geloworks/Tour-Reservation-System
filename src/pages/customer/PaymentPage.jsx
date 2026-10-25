@@ -169,15 +169,61 @@ function Payment({ user }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [draft, setDraft] = useState(null);
+  const [checkoutReservationId, setCheckoutReservationId] = useState("");
   const [modificationPayment, setModificationPayment] = useState(null);
   const [error, setError] = useState("");
   const [paymentSetup, setPaymentSetup] = useState(null);
+  const [isAbandoningCheckout, setIsAbandoningCheckout] = useState(false);
+
+  async function handleBackToTrips(event) {
+    event.preventDefault();
+    setError("");
+    if (!draft) {
+      navigate("/trips");
+      return;
+    }
+
+    setIsAbandoningCheckout(true);
+    try {
+      if (user) {
+        const idToken = await user.getIdToken();
+        const response = await fetch(
+          `${stripeServerUrl}/api/customer/booking-checkout/cancel`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              draftId: draft.draftId,
+              reservationId: checkoutReservationId || draft.reservationId,
+            }),
+          },
+        );
+        const data = await response.json();
+        if (!response.ok || data?.cancelled !== true) {
+          throw new Error(data?.error || "Unable to cancel your unpaid checkout.");
+        }
+      }
+
+      sessionStorage.removeItem("pendingBooking");
+      sessionStorage.removeItem("pendingPaymentIntentId");
+      navigate("/trips");
+    } catch (cancelError) {
+      console.error("Unable to leave unpaid booking checkout:", cancelError);
+      setError(cancelError.message || "Unable to cancel your unpaid checkout.");
+    } finally {
+      setIsAbandoningCheckout(false);
+    }
+  }
 
   useEffect(() => {
     try {
       const isModificationPayment =
         new URLSearchParams(location.search).get("modification") === "1";
       if (isModificationPayment) {
+        setCheckoutReservationId("");
         const storedPayment = sessionStorage.getItem("pendingModificationPayment");
         if (!storedPayment) {
           setModificationPayment(null);
@@ -197,6 +243,7 @@ function Payment({ user }) {
       const storedDraft = sessionStorage.getItem("pendingBooking");
       if (!storedDraft) {
         setDraft(null);
+        setCheckoutReservationId("");
         return;
       }
       const parsedDraft = JSON.parse(storedDraft);
@@ -205,6 +252,7 @@ function Payment({ user }) {
         sessionStorage.setItem("pendingBooking", JSON.stringify(parsedDraft));
       }
       setDraft(parsedDraft);
+      setCheckoutReservationId(parsedDraft.reservationId || "");
     } catch (draftError) {
       console.error("Unable to load payment draft:", draftError);
       setError("We could not load your booking details.");
@@ -254,20 +302,38 @@ function Payment({ user }) {
           throw new Error(data?.error || "Unable to prepare payment.");
         }
         if (data.confirmed && !cancelled) {
-          sessionStorage.removeItem("pendingModificationPayment");
-          navigate("/bookings?payment=success&type=modification");
+          sessionStorage.removeItem(
+            isModificationPayment ? "pendingModificationPayment" : "pendingBooking",
+          );
+          navigate(
+            isModificationPayment
+              ? "/bookings?payment=success&type=modification"
+              : "/bookings?payment=success",
+          );
           return;
         }
         if (!data?.clientSecret) {
           throw new Error(data?.error || "Unable to prepare payment.");
         }
         if (!cancelled) {
+          if (!isModificationPayment && data.reservationId) {
+            const updatedDraft = {
+              ...draft,
+              reservationId: data.reservationId,
+            };
+            sessionStorage.setItem(
+              "pendingBooking",
+              JSON.stringify(updatedDraft),
+            );
+            setCheckoutReservationId(data.reservationId);
+          }
           setPaymentSetup({
             key: isModificationPayment
               ? `modification:${modificationPayment.bookingId}`
               : `booking:${draft.draftId}`,
             clientSecret: data.clientSecret,
             amount: Number(data.amount || draft?.amount || 0),
+            guests: Number(data.guests || draft?.guests || 0),
           });
         }
       } catch (paymentError) {
@@ -289,14 +355,24 @@ function Payment({ user }) {
   const total = paymentSetup?.key === paymentKey
     ? Number(paymentSetup.amount || 0)
     : Number(draft?.amount || 0);
+  const guests = paymentSetup?.key === paymentKey
+    ? Number(paymentSetup.guests || draft?.guests || 0)
+    : Number(draft?.guests || 0);
   const tourName = modificationPayment?.tourName || draft?.tourName || "Your selected trip";
 
   return (
     <div className="min-h-screen bg-[#f6f8f5] text-[#20231f]">
       <Navbar />
       <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-16 lg:px-14">
-        <Link to="/trips" className="text-xs font-semibold text-[#596b58] hover:text-[#315b47]">
-          ← Back to trips
+        <Link
+          to="/trips"
+          onClick={handleBackToTrips}
+          aria-disabled={isAbandoningCheckout}
+          className={`text-xs font-semibold text-[#596b58] hover:text-[#315b47] ${
+            isAbandoningCheckout ? "pointer-events-none opacity-60" : ""
+          }`}
+        >
+          {isAbandoningCheckout ? "Cancelling checkout..." : "← Back to trips"}
         </Link>
         <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <section className="rounded-3xl border border-[#e3e9e3] bg-white p-6 shadow-sm sm:p-8">
@@ -352,8 +428,8 @@ function Payment({ user }) {
             <div className="mt-6 space-y-3 border-t border-white/20 pt-5 text-sm text-[#dce9dc]">
               {!isModificationPayment && (
                 <>
-                  <div className="flex justify-between gap-4"><span>Guests</span><span>{draft?.guests || "—"}</span></div>
-                  <div className="flex justify-between gap-4"><span>Price per guest</span><span>{peso.format(total / (draft?.guests || 1))}</span></div>
+                  <div className="flex justify-between gap-4"><span>Guests</span><span>{guests || "—"}</span></div>
+                  <div className="flex justify-between gap-4"><span>Price per guest</span><span>{peso.format(total / (guests || 1))}</span></div>
                 </>
               )}
               <div className="flex justify-between gap-4 border-t border-white/20 pt-4 text-base font-semibold text-white"><span>{isModificationPayment ? "Remaining balance" : "Total"}</span><span>{peso.format(total)}</span></div>
