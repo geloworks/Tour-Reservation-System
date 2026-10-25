@@ -75,62 +75,64 @@ function StaffSidebar({ sections, activeSection, onLogout }) {
           elsewhere
         </span>
       </div>
-      <nav aria-label="Homepage navigation" className="px-3 pb-4">
-        <Link
-          to="/"
-          aria-label="Go to homepage"
-          className="flex w-full items-center justify-center gap-3 rounded-xl bg-[#edf5ee] px-2 py-3 text-sm font-semibold text-[#315b47] transition hover:bg-[#dfeee1] md:justify-start md:px-4"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white">
-            <HomeOutlinedIcon sx={{ fontSize: 17 }} aria-hidden="true" />
-          </span>
-          <span className="hidden md:inline">Go to homepage</span>
-        </Link>
-      </nav>
-      <p className="hidden px-7 pb-3 text-[10px] font-bold uppercase tracking-[2px] text-[#9aa69c] md:block">
-        Staff menu
-      </p>
-      <nav className="space-y-1 px-3">
-        {sections.map((item) => {
-          const children = navigationGroups[item];
-          if (!children) return renderSectionLink(item);
+      <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <nav aria-label="Homepage navigation" className="px-3 pb-4">
+          <Link
+            to="/"
+            aria-label="Go to homepage"
+            className="flex w-full items-center justify-center gap-3 rounded-xl bg-[#edf5ee] px-2 py-3 text-sm font-semibold text-[#315b47] transition hover:bg-[#dfeee1] md:justify-start md:px-4"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white">
+              <HomeOutlinedIcon sx={{ fontSize: 17 }} aria-hidden="true" />
+            </span>
+            <span className="hidden md:inline">Go to homepage</span>
+          </Link>
+        </nav>
+        <p className="hidden px-7 pb-3 text-[10px] font-bold uppercase tracking-[2px] text-[#9aa69c] md:block">
+          Staff menu
+        </p>
+        <nav aria-label="Staff navigation" className="space-y-1 px-3 pb-4">
+          {sections.map((item) => {
+            const children = navigationGroups[item];
+            if (!children) return renderSectionLink(item);
 
-          const isActiveGroup = children.includes(activeSection);
-          const isExpanded = expandedGroups[item] ?? isActiveGroup;
-          const GroupIcon = sectionIcons[item];
-          return (
-            <div key={item}>
-              <button
-                type="button"
-                aria-expanded={isExpanded}
-                aria-label={item}
-                onClick={() =>
-                  setExpandedGroups((current) => ({
-                    ...current,
-                    [item]: !isExpanded,
-                  }))
-                }
-                className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${isActiveGroup ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
-              >
-                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${isActiveGroup ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
-                  <GroupIcon sx={{ fontSize: 17 }} aria-hidden="true" />
-                </span>
-                <span className="hidden min-w-0 flex-1 text-left md:inline">{item}</span>
-                <ExpandMoreRoundedIcon
-                  sx={{ fontSize: 18 }}
-                  className={`hidden transition-transform md:inline ${isExpanded ? "rotate-180" : ""}`}
-                  aria-hidden="true"
-                />
-              </button>
-              {isExpanded && (
-                <div className="mt-1 space-y-1">
-                  {children.map((child) => renderSectionLink(child, true))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </nav>
+            const isActiveGroup = children.includes(activeSection);
+            const isExpanded = expandedGroups[item] ?? isActiveGroup;
+            const GroupIcon = sectionIcons[item];
+            return (
+              <div key={item}>
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-label={item}
+                  onClick={() =>
+                    setExpandedGroups((current) => ({
+                      ...current,
+                      [item]: !isExpanded,
+                    }))
+                  }
+                  className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${isActiveGroup ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
+                >
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${isActiveGroup ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
+                    <GroupIcon sx={{ fontSize: 17 }} aria-hidden="true" />
+                  </span>
+                  <span className="hidden min-w-0 flex-1 text-left md:inline">{item}</span>
+                  <ExpandMoreRoundedIcon
+                    sx={{ fontSize: 18 }}
+                    className={`hidden transition-transform md:inline ${isExpanded ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {isExpanded && (
+                  <div className="mt-1 space-y-1">
+                    {children.map((child) => renderSectionLink(child, true))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+      </div>
       <div className="mt-auto border-t border-[#e3e9e3] p-4 text-center md:text-left">
         <p className="hidden truncate text-[11px] text-[#879289] md:block">
           {auth.currentUser?.email}

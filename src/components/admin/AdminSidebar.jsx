@@ -113,7 +113,7 @@ function AdminSidebar({
           elsewhere
         </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-none [&::-webkit-scrollbar]:hidden">
+      <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <nav aria-label="Homepage navigation" className="px-3 pb-4">
           <Link
             to="/"

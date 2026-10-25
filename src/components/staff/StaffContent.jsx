@@ -1394,12 +1394,115 @@ export function StaffBookingRequests({ bookings, onStatusChange, updatingBooking
   const requests = bookings.filter(
     (booking) => String(booking.status || "Pending").toLowerCase() === "pending",
   );
+  const [searchTerm, setSearchTerm] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
+  const [departureFrom, setDepartureFrom] = useState("");
+  const [departureTo, setDepartureTo] = useState("");
+  const paymentStatuses = [...new Set(
+    requests
+      .map((booking) => String(booking.paymentStatus || "").trim())
+      .filter(Boolean),
+  )].sort((first, second) => first.localeCompare(second));
+  const searchQuery = searchTerm.trim().toLowerCase();
+  const filteredRequests = requests.filter((booking) => {
+    const searchableText = [
+      booking.id,
+      booking.customerName,
+      booking.customerEmail,
+      booking.tourName,
+      booking.tourId,
+      booking.packageId,
+    ].filter(Boolean).join(" ").toLowerCase();
+    const paymentStatus = String(booking.paymentStatus || "").trim();
+    const departureDate = String(booking.tourDate || "").slice(0, 10);
+
+    return (
+      (!searchQuery || searchableText.includes(searchQuery))
+      && (!paymentStatusFilter || paymentStatus === paymentStatusFilter)
+      && (!departureFrom || (departureDate && departureDate >= departureFrom))
+      && (!departureTo || (departureDate && departureDate <= departureTo))
+    );
+  });
+  const hasFilters = searchTerm
+    || paymentStatusFilter
+    || departureFrom
+    || departureTo;
+
+  function clearFilters() {
+    setSearchTerm("");
+    setPaymentStatusFilter("");
+    setDepartureFrom("");
+    setDepartureTo("");
+  }
+
   return (
     <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
       <div className="border-b border-[#edf0eb] p-5 sm:p-6">
-        <h2 className="text-base font-semibold">Booking requests ({requests.length})</h2>
+        <h2 className="text-base font-semibold">
+          Booking requests ({filteredRequests.length})
+        </h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="text-xs font-semibold text-[#59675e] sm:col-span-2 xl:col-span-1">
+            Search requests
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Customer, email, tour, or ID"
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Payment status
+            <select
+              value={paymentStatusFilter}
+              onChange={(event) => setPaymentStatusFilter(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            >
+              <option value="">All payment statuses</option>
+              {paymentStatuses.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Departure from
+            <input
+              type="date"
+              value={departureFrom}
+              max={departureTo || undefined}
+              onChange={(event) => setDepartureFrom(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Departure to
+            <input
+              type="date"
+              value={departureTo}
+              min={departureFrom || undefined}
+              onChange={(event) => setDepartureTo(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[#718078]" aria-live="polite">
+            Showing {filteredRequests.length} of {requests.length} pending{" "}
+            {requests.length === 1 ? "request" : "requests"}
+          </p>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs font-semibold text-[#315b47] underline underline-offset-4"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
-      {requests.length ? (
+      {filteredRequests.length ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-225 text-left text-sm">
             <thead>
@@ -1408,7 +1511,7 @@ export function StaffBookingRequests({ bookings, onStatusChange, updatingBooking
               </tr>
             </thead>
             <tbody>
-              {requests.map((booking) => (
+              {filteredRequests.map((booking) => (
                 <tr key={booking.id} className="border-b border-[#edf0eb] last:border-0">
                   <td className="px-5 py-4"><p className="font-semibold">{booking.customerName || "Customer"}</p><p className="text-xs text-[#718078]">{booking.customerEmail}</p></td>
                   <td className="px-5 py-4">{booking.tourName || "Tour package"}</td>
@@ -1425,7 +1528,11 @@ export function StaffBookingRequests({ bookings, onStatusChange, updatingBooking
           </table>
         </div>
       ) : (
-        <p className="px-6 py-12 text-center text-sm text-[#7a7b75]">There are no booking requests waiting for a decision.</p>
+        <p className="px-6 py-12 text-center text-sm text-[#7a7b75]">
+          {requests.length
+            ? "No booking requests match your search or filters."
+            : "There are no booking requests waiting for a decision."}
+        </p>
       )}
       {pendingDecline && (
         <ConfirmActionModal
