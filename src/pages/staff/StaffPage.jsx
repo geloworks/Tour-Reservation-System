@@ -10,7 +10,7 @@ import {
   where,
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import LogoutModal from "../../components/common/LogoutModal.jsx";
 import StaffSidebar from "../../components/staff/StaffSidebar.jsx";
@@ -21,7 +21,6 @@ import {
   StaffDashboard,
   StaffEarningsReports,
   StaffModificationRequests,
-  StaffPendingTours,
   StaffTourPackages,
 } from "../../components/staff/StaffContent.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
@@ -43,7 +42,7 @@ import { notifySuccess } from "../../utils/notifications.js";
 const sections = [
   "Dashboard",
   "Tour Packages",
-  "Tour Operations",
+  "Departures",
   "Booking Management",
   "Earnings & Reports",
 ];
@@ -53,7 +52,6 @@ const sectionPaths = {
   "My Packages": "my-packages",
   Reviews: "reviews",
   Departures: "departures",
-  "Pending Tours": "pending-tours",
   "Booking Requests": "booking-requests",
   "Modification Requests": "modification-requests",
   "Earnings & Reports": "earnings-reports",
@@ -78,6 +76,63 @@ function Staff({ user }) {
   const [updatingBookingId, setUpdatingBookingId] = useState(null);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const seenBookingRequests = useRef(null);
+
+  useEffect(() => {
+    if (!ready.includes("bookings")) return;
+
+    const currentRequests = new Map();
+    data.bookings.forEach((booking) => {
+      if (String(booking.status || "Pending").toLowerCase() === "pending") {
+        currentRequests.set(
+          `booking:${booking.id}`,
+          booking.createdAt?.toMillis?.() || booking.createdAt?.seconds || 0,
+        );
+      }
+      if (booking.cancellationStatus === "Requested") {
+        currentRequests.set(
+          `cancellation:${booking.id}`,
+          booking.cancellationRequestedAt?.toMillis?.()
+            || booking.cancellationRequestedAt?.seconds
+            || 0,
+        );
+      }
+      if (booking.modificationRequest?.status === "Requested") {
+        currentRequests.set(
+          `modification:${booking.id}`,
+          booking.modificationRequest.requestedAt?.toMillis?.()
+            || booking.modificationRequest.requestedAt?.seconds
+            || 0,
+        );
+      }
+    });
+    if (!seenBookingRequests.current) {
+      seenBookingRequests.current = currentRequests;
+      return;
+    }
+
+    const newRequests = [...currentRequests].filter(
+      ([requestId, requestTimestamp]) =>
+        seenBookingRequests.current.get(requestId) !== requestTimestamp,
+    );
+    seenBookingRequests.current = currentRequests;
+
+    if (newRequests.length) {
+      const [requestKey] = newRequests[newRequests.length - 1];
+      const [requestType, bookingId] = requestKey.split(":");
+      const booking = data.bookings.find((item) => item.id === bookingId);
+      const notificationMessages = {
+        booking: `New booking request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "your tour"}.`,
+        cancellation: `New cancellation request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "your tour"}.`,
+        modification: `New booking modification request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "your tour"}.`,
+      };
+      window.dispatchEvent(
+        new CustomEvent("auth-notification", {
+          detail: { message: notificationMessages[requestType] },
+        }),
+      );
+    }
+  }, [data.bookings, ready]);
 
   useEffect(() => {
     const unsubscribers = [["categories", "categories"]].map(([key, name]) =>
@@ -303,7 +358,7 @@ function Staff({ user }) {
     }
 
     try {
-      if (tourPackage.scheduleStatus !== "Completed") {
+      if (!["Completed", "Cancelled"].includes(tourPackage.scheduleStatus)) {
         const [packageBookings, tourBookings] = await Promise.all([
           getDocs(
             query(collection(db, "bookings"), where("packageId", "==", tourPackage.id)),
@@ -537,12 +592,24 @@ function Staff({ user }) {
   }
 
   const loading = ready.length < Object.keys(initialData).length;
+  const pendingBookingRequestsCount = data.bookings.filter(
+    (booking) => String(booking.status || "Pending").toLowerCase() === "pending",
+  ).length;
+  const pendingModificationRequestsCount = data.bookings.filter(
+    (booking) => booking.modificationRequest?.status === "Requested",
+  ).length;
+  const pendingCancellationRequestsCount = data.bookings.filter(
+    (booking) => booking.cancellationStatus === "Requested",
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#f6f8f5] text-[#17211b]">
       <StaffSidebar
         sections={sections}
         activeSection={section}
+        pendingBookingRequestsCount={pendingBookingRequestsCount}
+        pendingModificationRequestsCount={pendingModificationRequestsCount}
+        pendingCancellationRequestsCount={pendingCancellationRequestsCount}
         onLogout={() => setShowLogoutModal(true)}
       />
       <main className="pl-20 md:pl-64">
@@ -643,15 +710,6 @@ function Staff({ user }) {
                 path={sectionPaths["Earnings & Reports"]}
                 element={
                   <StaffEarningsReports
-                    packages={data.packages}
-                    bookings={data.bookings}
-                  />
-                }
-              />
-              <Route
-                path={sectionPaths["Pending Tours"]}
-                element={
-                  <StaffPendingTours
                     packages={data.packages}
                     bookings={data.bookings}
                   />

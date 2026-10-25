@@ -9,7 +9,10 @@ import { calculateCancellationRefund } from "../../utils/cancellationRefund.js";
 
 
 function departureStatus(tourPackage) {
-  if (tourPackage.status === "Cancelled") return "Cancelled";
+  if (
+    tourPackage.status === "Cancelled"
+    || tourPackage.scheduleStatus === "Cancelled"
+  ) return "Cancelled";
   if (["Scheduled", "Ongoing", "Completed"].includes(tourPackage.scheduleStatus)) {
     return tourPackage.scheduleStatus;
   }

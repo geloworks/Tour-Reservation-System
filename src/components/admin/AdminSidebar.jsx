@@ -60,6 +60,9 @@ function AdminSidebar({
   sections,
   activeSection,
   pendingOperatorApplicationsCount = 0,
+  pendingTourPackagesCount = 0,
+  pendingBookingRequestsCount = 0,
+  pendingDepartureChangeRequestsCount = 0,
   pendingCancellationRequestsCount = 0,
   onLogout,
 }) {
@@ -68,13 +71,14 @@ function AdminSidebar({
   function renderSectionLink(item, nested = false) {
     const SectionIcon = sectionIcons[item];
     const isActive = activeSection === item;
-    const isHostApplications = item === "Host Applications";
-    const isCancellationRefunds = item === "Cancellations & Refunds";
-    const pendingCount = isHostApplications
-      ? pendingOperatorApplicationsCount
-      : isCancellationRefunds
-        ? pendingCancellationRequestsCount
-        : 0;
+    const pendingCountBySection = {
+      "Host Applications": pendingOperatorApplicationsCount,
+      "Tour Packages": pendingTourPackagesCount,
+      Bookings: pendingBookingRequestsCount,
+      "Schedule Oversight": pendingDepartureChangeRequestsCount,
+      "Cancellations & Refunds": pendingCancellationRequestsCount,
+    };
+    const pendingCount = pendingCountBySection[item] || 0;
     return (
       <Link
         key={item}
@@ -140,8 +144,12 @@ function AdminSidebar({
             const groupPendingCount =
               item === "Operator Management"
                 ? pendingOperatorApplicationsCount
+                : item === "Tour Management"
+                  ? pendingTourPackagesCount
                 : item === "Booking Operations"
-                  ? pendingCancellationRequestsCount
+                  ? pendingBookingRequestsCount
+                    + pendingDepartureChangeRequestsCount
+                    + pendingCancellationRequestsCount
                   : 0;
             return (
               <div key={item}>

@@ -83,15 +83,26 @@ function Admin() {
       return;
     }
 
-    const newApplications = activities.filter(
+    const requestActivityMessages = {
+      operator_application_submitted: (activity) =>
+        `New host application from ${activity.userName || activity.userEmail || "a customer"}.`,
+      tour_package_created: (activity) =>
+        `New tour package submitted for review: ${activity.description || "A tour operator submitted a package."}`,
+      tour_package_update_submitted: (activity) =>
+        `Tour package changes submitted for review: ${activity.description || "An operator updated a package."}`,
+      tour_departure_change_requested: (activity) =>
+        `New operator departure change request: ${activity.description || "A tour operator requested a departure change."}`,
+    };
+    const newRequests = activities.filter(
       (activity) =>
-        activity.type === "operator_application_submitted"
+        requestActivityMessages[activity.type]
+        && activity.userId !== auth.currentUser?.uid
         && !seenActivityIds.current.has(activity.id),
     );
     activities.forEach((activity) => seenActivityIds.current.add(activity.id));
 
-    if (newApplications.length) {
-      const latestApplication = newApplications
+    if (newRequests.length) {
+      const latestRequest = newRequests
         .sort((first, second) =>
           (second.createdAt?.toMillis?.() || 0)
           - (first.createdAt?.toMillis?.() || 0),
@@ -99,7 +110,7 @@ function Admin() {
       window.dispatchEvent(
         new CustomEvent("auth-notification", {
           detail: {
-            message: `New host application from ${latestApplication.userName || latestApplication.userEmail || "a customer"}.`,
+            message: requestActivityMessages[latestRequest.type](latestRequest),
           },
         }),
       );
@@ -109,35 +120,55 @@ function Admin() {
   useEffect(() => {
     if (!bookingsLoaded) return;
 
-    const currentRequests = new Map(
-      data.bookings
-        .filter((booking) => booking.cancellationStatus === "Requested")
-        .map((booking) => [
-          booking.id,
+    const currentRequests = new Map();
+    data.bookings.forEach((booking) => {
+      if (String(booking.status || "Pending").toLowerCase() === "pending") {
+        currentRequests.set(
+          `booking:${booking.id}`,
+          booking.createdAt?.toMillis?.() || booking.createdAt?.seconds || 0,
+        );
+      }
+      if (booking.cancellationStatus === "Requested") {
+        currentRequests.set(
+          `cancellation:${booking.id}`,
           booking.cancellationRequestedAt?.toMillis?.()
             || booking.cancellationRequestedAt?.seconds
             || 0,
-        ]),
-    );
+        );
+      }
+      if (booking.modificationRequest?.status === "Requested") {
+        currentRequests.set(
+          `modification:${booking.id}`,
+          booking.modificationRequest.requestedAt?.toMillis?.()
+            || booking.modificationRequest.requestedAt?.seconds
+            || 0,
+        );
+      }
+    });
     if (!pendingCancellationRequests.current) {
       pendingCancellationRequests.current = currentRequests;
       return;
     }
 
     const newRequests = [...currentRequests].filter(
-      ([bookingId, requestTimestamp]) =>
-        pendingCancellationRequests.current.get(bookingId) !== requestTimestamp,
+      ([requestId, requestTimestamp]) =>
+        pendingCancellationRequests.current.get(requestId) !== requestTimestamp,
     );
     pendingCancellationRequests.current = currentRequests;
 
     if (newRequests.length) {
-      const booking = data.bookings.find(
-        (item) => item.id === newRequests[newRequests.length - 1][0],
-      );
+      const [requestKey] = newRequests[newRequests.length - 1];
+      const [requestType, bookingId] = requestKey.split(":");
+      const booking = data.bookings.find((item) => item.id === bookingId);
+      const notificationMessages = {
+        booking: `New booking request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "a tour"}.`,
+        cancellation: `New cancellation request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "a tour"}.`,
+        modification: `New booking modification request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "a tour"}.`,
+      };
       window.dispatchEvent(
         new CustomEvent("auth-notification", {
           detail: {
-            message: `New cancellation request from ${booking?.customerName || "a customer"} for ${booking?.tourName || "a tour"}.`,
+            message: notificationMessages[requestType],
           },
         }),
       );
@@ -146,6 +177,15 @@ function Admin() {
 
   const pendingOperatorApplicationsCount = data.users.filter(
     (user) => user.operatorApplicationStatus === "Pending",
+  ).length;
+  const pendingTourPackagesCount = data.tourPackages.filter(
+    (tourPackage) => tourPackage.status === "Pending" || Boolean(tourPackage.pendingChanges),
+  ).length;
+  const pendingBookingRequestsCount = data.bookings.filter(
+    (booking) => String(booking.status || "Pending").toLowerCase() === "pending",
+  ).length;
+  const pendingDepartureChangeRequestsCount = data.tourPackages.filter(
+    (tourPackage) => tourPackage.departureChangeRequest?.status === "Requested",
   ).length;
   const pendingCancellationRequestsCount = data.bookings.filter(
     (booking) => booking.cancellationStatus === "Requested",
@@ -202,6 +242,7 @@ function Admin() {
   });
   const {
     createAdminPackage,
+    updateAdminPackage,
     addTourCategory,
     updateTourCategory,
     setTourCategoryActive,
@@ -254,6 +295,9 @@ function Admin() {
         sections={sections}
         activeSection={section}
         pendingOperatorApplicationsCount={pendingOperatorApplicationsCount}
+        pendingTourPackagesCount={pendingTourPackagesCount}
+        pendingBookingRequestsCount={pendingBookingRequestsCount}
+        pendingDepartureChangeRequestsCount={pendingDepartureChangeRequestsCount}
         pendingCancellationRequestsCount={pendingCancellationRequestsCount}
         onLogout={() => setShowLogoutModal(true)}
       />
@@ -288,6 +332,7 @@ function Admin() {
                     view="packages"
                     data={data}
                     onCreatePackage={createAdminPackage}
+                    onUpdatePackage={updateAdminPackage}
                     onAddCategory={addTourCategory}
                     onUpdateCategory={updateTourCategory}
                     onSetCategoryActive={setTourCategoryActive}
@@ -306,6 +351,7 @@ function Admin() {
                     view="reviews"
                     data={data}
                     onCreatePackage={createAdminPackage}
+                    onUpdatePackage={updateAdminPackage}
                     onAddCategory={addTourCategory}
                     onUpdateCategory={updateTourCategory}
                     onSetCategoryActive={setTourCategoryActive}

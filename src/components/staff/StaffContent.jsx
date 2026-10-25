@@ -269,7 +269,6 @@ export function StaffDepartures({
   const [draftStatuses, setDraftStatuses] = useState({});
   const [savingPackageId, setSavingPackageId] = useState(null);
   const [requestingPackage, setRequestingPackage] = useState(null);
-  const [requestType, setRequestType] = useState("cancel");
   const [requestReason, setRequestReason] = useState("");
   const [proposedDate, setProposedDate] = useState("");
   const [requestError, setRequestError] = useState("");
@@ -386,13 +385,12 @@ export function StaffDepartures({
       setRequestError("Explain why this departure needs to change.");
       return;
     }
-    if (requestType === "reschedule" && !proposedDate) {
+    if (!proposedDate) {
       setRequestError("Choose a proposed departure date.");
       return;
     }
     if (
-      requestType === "reschedule"
-      && proposedDate === String(requestingPackage.date || "").slice(0, 10)
+      proposedDate === String(requestingPackage.date || "").slice(0, 10)
     ) {
       setRequestError("Choose a date different from the current departure.");
       return;
@@ -402,9 +400,9 @@ export function StaffDepartures({
     setRequestError("");
     try {
       await onRequestDepartureChange(requestingPackage, {
-        type: requestType,
+        type: "reschedule",
         reason,
-        ...(requestType === "reschedule" ? { proposedDate } : {}),
+        proposedDate,
       });
       setRequestingPackage(null);
       setRequestReason("");
@@ -457,10 +455,14 @@ export function StaffDepartures({
                 );
                 const bookingCount = departureBookings.length;
                 const hasChanged = date !== savedDate;
-                const unavailable = ["Archived", "Rejected", "Cancelled"].includes(tourPackage.status);
-                const locked = bookingCount > 0;
+                const cancelledDeparture =
+                  tourPackage.scheduleStatus === "Cancelled";
+                const locked = bookingCount > 0 && !cancelledDeparture;
+                const unavailable =
+                  ["Archived", "Rejected"].includes(tourPackage.status)
+                  || (tourPackage.status === "Cancelled" && !cancelledDeparture);
                 const saving = savingPackageId === tourPackage.id;
-                const currentStatus = ["Scheduled", "Ongoing", "Completed"].includes(tourPackage.scheduleStatus)
+                const currentStatus = ["Scheduled", "Ongoing", "Completed", "Cancelled"].includes(tourPackage.scheduleStatus)
                   ? tourPackage.scheduleStatus
                   : date ? "Scheduled" : "Unscheduled";
                 const status = draftStatuses[tourPackage.id] ?? currentStatus;
@@ -468,6 +470,7 @@ export function StaffDepartures({
                 const hasChanges = hasChanged || hasStatusChanged;
                 const statusLocked = unavailable
                   || !date
+                  || currentStatus === "Cancelled"
                   || currentStatus === "Completed"
                   || tourPackage.departureChangeRequest?.status === "Requested";
                 const hasInvalidChange =
@@ -510,6 +513,7 @@ export function StaffDepartures({
                         className="rounded-lg border border-[#dfe7df] bg-white px-3 py-2 text-sm font-semibold text-[#315b47] disabled:bg-[#f2f4f1] disabled:text-[#8b958d]"
                       >
                         <option value="Unscheduled" disabled>Unscheduled</option>
+                        <option value="Cancelled" disabled>Cancelled</option>
                         <option value="Scheduled">Scheduled</option>
                         <option value="Ongoing">Ongoing</option>
                         <option value="Completed">Completed</option>
@@ -517,7 +521,7 @@ export function StaffDepartures({
                       {unavailable && (
                         <p className="mt-1 text-[11px] text-[#a24a43]">{tourPackage.status}</p>
                       )}
-                      {tourPackage.status === "Cancelled" && (
+                      {tourPackage.status === "Cancelled" && !cancelledDeparture && (
                         <p className="mt-1 text-[11px] text-[#a24a43]">
                           Cancellation approved by admin
                         </p>
@@ -581,12 +585,11 @@ export function StaffDepartures({
                             Clear
                           </button>
                         )}
-                        {savedDate && !unavailable && (
+                        {savedDate && !unavailable && !cancelledDeparture && (
                           <button
                             type="button"
                             disabled={saving || tourPackage.departureChangeRequest?.status === "Requested"}
                             onClick={() => {
-                              setRequestType("cancel");
                               setRequestReason("");
                               setProposedDate("");
                               setRequestError("");
@@ -596,7 +599,7 @@ export function StaffDepartures({
                           >
                             {tourPackage.departureChangeRequest?.status === "Requested"
                               ? "Request pending"
-                              : "Request cancel / reschedule"}
+                              : "Request reschedule"}
                           </button>
                         )}
                       </div>
@@ -706,7 +709,15 @@ export function StaffDepartures({
                                   || nextDate === departure.date
                                   || ["Archived", "Rejected"].includes(tourPackage.status)
                                 }
-                                onClick={() => saveDeparture(tourPackage, nextDate)}
+                                onClick={() =>
+                                  saveDepartureChanges(
+                                    tourPackage,
+                                    nextDate,
+                                    null,
+                                    true,
+                                    false,
+                                  )
+                                }
                                 className="rounded-lg bg-[#315b47] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                               >
                                 {saving ? "Saving..." : "Schedule new departure"}
@@ -774,7 +785,7 @@ export function StaffDepartures({
       )}
       {requestingPackage && (
         <Modal
-          title="Request departure change"
+          title="Request departure reschedule"
           onClose={() => {
             if (!isSubmittingRequest) setRequestingPackage(null);
           }}
@@ -784,29 +795,16 @@ export function StaffDepartures({
               {requestingPackage.name} · Current departure {requestingPackage.date}
             </p>
             <label className="block text-sm font-semibold text-[#394d3d]">
-              Request
-              <select
-                value={requestType}
-                onChange={(event) => setRequestType(event.target.value)}
+              Proposed new date
+              <input
+                type="date"
+                min={today}
+                value={proposedDate}
+                onChange={(event) => setProposedDate(event.target.value)}
+                required
                 className="mt-1.5 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal"
-              >
-                <option value="cancel">Cancel this departure</option>
-                <option value="reschedule">Reschedule this departure</option>
-              </select>
+              />
             </label>
-            {requestType === "reschedule" && (
-              <label className="block text-sm font-semibold text-[#394d3d]">
-                Proposed new date
-                <input
-                  type="date"
-                  min={today}
-                  value={proposedDate}
-                  onChange={(event) => setProposedDate(event.target.value)}
-                  required
-                  className="mt-1.5 w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal"
-                />
-              </label>
-            )}
             <label className="block text-sm font-semibold text-[#394d3d]">
               Reason for the request
               <textarea
@@ -815,7 +813,7 @@ export function StaffDepartures({
                 maxLength={1000}
                 rows={4}
                 required
-                placeholder="Tell the admin why this departure needs to be changed."
+                placeholder="Tell the admin why this departure needs to be rescheduled."
                 className="mt-1.5 w-full resize-y rounded-xl border border-[#dfe7df] bg-white px-4 py-3 font-normal"
               />
             </label>
@@ -1748,46 +1746,6 @@ export function StaffModificationRequests({
         </div>
       ) : (
         <EmptyState>There are no booking modification requests.</EmptyState>
-      )}
-    </section>
-  );
-}
-
-export function StaffPendingTours({ packages, bookings }) {
-  const approvedStatuses = new Set(["approved", "confirmed"]);
-  const approved = bookings.filter((booking) =>
-    approvedStatuses.has(String(booking.status || "").toLowerCase()),
-  );
-  const packageById = new Map(packages.map((tourPackage) => [tourPackage.id, tourPackage]));
-  const counts = new Map();
-  approved.forEach((booking) => {
-    const packageId = booking.packageId || booking.tourId;
-    if (packageById.has(packageId)) counts.set(packageId, (counts.get(packageId) || 0) + 1);
-  });
-  const approvedPackages = [...counts].map(([id, requests]) => ({ package: packageById.get(id), requests }));
-
-  return (
-    <section>
-      <div className="mb-4">
-        <h2 className="text-base font-semibold">Tours with approved requests</h2>
-        <p className="mt-1 text-sm text-[#7a8780]">Packages appear here after a customer request is approved.</p>
-      </div>
-      {approvedPackages.length ? (
-        <div className="overflow-x-auto rounded-xl border border-[#e3e9e3] bg-white">
-          <table className="w-full min-w-160 text-left text-sm">
-            <thead><tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]"><th className="px-5 py-3">Tour package</th><th className="px-5 py-3">Date</th><th className="px-5 py-3">Duration</th><th className="px-5 py-3">Approved requests</th></tr></thead>
-            <tbody>{approvedPackages.map(({ package: tourPackage, requests }) => (
-              <tr key={tourPackage.id} className="border-b border-[#edf0eb] last:border-0">
-                <td className="px-5 py-4"><p className="font-semibold">{tourPackage.name}</p><p className="mt-1 text-xs text-[#718078]">{tourPackage.place}</p></td>
-                <td className="px-5 py-4">{tourPackage.date || "—"}</td>
-                <td className="px-5 py-4">{tourPackage.days} days</td>
-                <td className="px-5 py-4">{requests}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      ) : (
-        <EmptyState>Approved tours will appear here after a booking request is accepted.</EmptyState>
       )}
     </section>
   );

@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import BookOnlineOutlinedIcon from "@mui/icons-material/BookOnlineOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
-import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import EditNoteOutlinedIcon from "@mui/icons-material/EditNoteOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -22,12 +21,10 @@ const sectionRoutes = {
   "Booking Requests": "booking-requests",
   "Modification Requests": "modification-requests",
   "Earnings & Reports": "earnings-reports",
-  "Pending Tours": "pending-tours",
 };
 
 const navigationGroups = {
   "Tour Packages": ["My Packages", "Reviews"],
-  "Tour Operations": ["Departures", "Pending Tours"],
   "Booking Management": ["Booking Requests", "Modification Requests"],
 };
 
@@ -40,29 +37,49 @@ const sectionIcons = {
   "Booking Requests": BookOnlineOutlinedIcon,
   "Modification Requests": EditNoteOutlinedIcon,
   "Earnings & Reports": AnalyticsOutlinedIcon,
-  "Pending Tours": FactCheckOutlinedIcon,
-  "Tour Operations": CalendarMonthOutlinedIcon,
   "Booking Management": BookOnlineOutlinedIcon,
 };
 
-function StaffSidebar({ sections, activeSection, onLogout }) {
+function StaffSidebar({
+  sections,
+  activeSection,
+  pendingBookingRequestsCount = 0,
+  pendingModificationRequestsCount = 0,
+  pendingCancellationRequestsCount = 0,
+  onLogout,
+}) {
   const [expandedGroups, setExpandedGroups] = useState({});
 
   function renderSectionLink(item, nested = false) {
     const SectionIcon = sectionIcons[item];
     const isActive = activeSection === item;
+    const pendingCount = item === "Booking Requests"
+      ? pendingBookingRequestsCount
+      : item === "Modification Requests"
+        ? pendingModificationRequestsCount
+        : 0;
     return (
       <Link
         key={item}
         to={`/staff/${sectionRoutes[item]}`}
-        aria-label={item}
+        aria-label={pendingCount ? `${item}, ${pendingCount} pending` : item}
         aria-current={isActive ? "page" : undefined}
         className={`flex w-full items-center justify-center gap-3 rounded-xl text-sm font-medium transition md:justify-start ${nested ? "py-2 pl-3 pr-2 md:py-2 md:pl-11 md:pr-3" : "px-2 py-3 md:px-4"} ${isActive ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
       >
-        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${isActive ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
+        <span className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${isActive ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
           <SectionIcon sx={{ fontSize: 17 }} aria-hidden="true" />
+          {nested && pendingCount > 0 && (
+            <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#a24a43] px-1 text-[10px] font-bold leading-none text-white md:hidden">
+              {pendingCount > 99 ? "99+" : pendingCount}
+            </span>
+          )}
         </span>
         <span className="hidden min-w-0 flex-1 truncate md:inline">{item}</span>
+        {nested && pendingCount > 0 && (
+          <span className="hidden rounded-full bg-[#a24a43] px-2 py-0.5 text-[10px] font-bold leading-none text-white md:inline">
+            {pendingCount}
+          </span>
+        )}
       </Link>
     );
   }
@@ -99,12 +116,19 @@ function StaffSidebar({ sections, activeSection, onLogout }) {
             const isActiveGroup = children.includes(activeSection);
             const isExpanded = expandedGroups[item] ?? isActiveGroup;
             const GroupIcon = sectionIcons[item];
+            const groupPendingCount = item === "Booking Management"
+              ? pendingBookingRequestsCount
+                + pendingModificationRequestsCount
+                + pendingCancellationRequestsCount
+              : 0;
             return (
               <div key={item}>
                 <button
                   type="button"
                   aria-expanded={isExpanded}
-                  aria-label={item}
+                  aria-label={groupPendingCount
+                    ? `${item}, ${groupPendingCount} pending requests`
+                    : item}
                   onClick={() =>
                     setExpandedGroups((current) => ({
                       ...current,
@@ -113,10 +137,20 @@ function StaffSidebar({ sections, activeSection, onLogout }) {
                   }
                   className={`flex w-full items-center justify-center gap-3 rounded-xl px-2 py-3 text-sm font-medium transition md:justify-start md:px-4 ${isActiveGroup ? "bg-[#315b47] text-white shadow-sm" : "text-[#718078] hover:bg-[#edf5ee] hover:text-[#315b47]"}`}
                 >
-                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${isActiveGroup ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
+                  <span className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${isActiveGroup ? "bg-white/15" : "bg-[#f0f4ef]"}`}>
                     <GroupIcon sx={{ fontSize: 17 }} aria-hidden="true" />
+                    {groupPendingCount > 0 && (
+                      <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#a24a43] px-1 text-[10px] font-bold leading-none text-white md:hidden">
+                        {groupPendingCount > 99 ? "99+" : groupPendingCount}
+                      </span>
+                    )}
                   </span>
                   <span className="hidden min-w-0 flex-1 text-left md:inline">{item}</span>
+                  {groupPendingCount > 0 && (
+                    <span className="hidden rounded-full bg-[#a24a43] px-2 py-0.5 text-[10px] font-bold leading-none text-white md:inline">
+                      {groupPendingCount}
+                    </span>
+                  )}
                   <ExpandMoreRoundedIcon
                     sx={{ fontSize: 18 }}
                     className={`hidden transition-transform md:inline ${isExpanded ? "rotate-180" : ""}`}

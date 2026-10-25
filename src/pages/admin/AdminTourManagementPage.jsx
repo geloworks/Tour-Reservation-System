@@ -5,6 +5,7 @@ function AdminTourManagementPage({
   view,
   data,
   onCreatePackage,
+  onUpdatePackage,
   onAddCategory,
   onUpdateCategory,
   onSetCategoryActive,
@@ -28,6 +29,7 @@ function AdminTourManagementPage({
       categories={data.categories}
       operators={operators}
       onCreatePackage={onCreatePackage}
+      onUpdatePackage={onUpdatePackage}
       onAddCategory={onAddCategory}
       onUpdateCategory={onUpdateCategory}
       onSetCategoryActive={onSetCategoryActive}

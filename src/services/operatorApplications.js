@@ -112,15 +112,30 @@ async function operatorRequest(user, path, options = {}) {
           );
         }
         if (!response.ok) {
+          const serverMessage =
+            typeof data?.error === "string"
+              ? data.error
+              : typeof data?.message === "string"
+                ? data.message
+                : "";
           if (
             response.status === 400
-            && data?.error === "Invalid package action."
+            && serverMessage === "Invalid package action."
           ) {
             throw new Error(
               "The application server is outdated and does not support package approval submissions. Restart it from this project's server folder or deploy the latest server code, then try again.",
             );
           }
-          throw new Error(data?.error || "The request could not be completed.");
+          if (!serverMessage || serverMessage === "The request could not be completed.") {
+            console.error("Operator API request failed without a server error message:", {
+              path,
+              status: response.status,
+            });
+            throw new Error(
+              `The application server could not complete this request (HTTP ${response.status}). Restart or deploy the latest server code. If the error continues, check the server logs for the underlying cause.`,
+            );
+          }
+          throw new Error(serverMessage);
         }
         return data;
       })(),

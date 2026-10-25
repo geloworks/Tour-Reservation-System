@@ -11,6 +11,7 @@ export function Tours({
   categories,
   operators,
   onCreatePackage,
+  onUpdatePackage,
   onAddCategory,
   onUpdateCategory,
   onSetCategoryActive,
@@ -24,6 +25,7 @@ export function Tours({
 }) {
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [showPackageWizard, setShowPackageWizard] = useState(false);
+  const [editingPackage, setEditingPackage] = useState(null);
   return (
     <div className="space-y-4">
       {view === "packages" ? (
@@ -54,6 +56,7 @@ export function Tours({
             <TourPackageManagement
               packages={packages}
               onReview={onReviewPackage}
+              onEditTourPackage={setEditingPackage}
               onDeleteTourPackage={onDeleteTourPackage}
             />
           </section>
@@ -95,6 +98,16 @@ export function Tours({
           operators={operators}
           onSave={onCreatePackage}
           onClose={() => setShowPackageWizard(false)}
+        />
+      )}
+      {view === "packages" && editingPackage && (
+        <AdminPackageWizard
+          key={`admin-edit-${editingPackage.id}`}
+          categories={categories}
+          operators={operators}
+          initialPackage={editingPackage}
+          onSave={(packageData) => onUpdatePackage(editingPackage, packageData)}
+          onClose={() => setEditingPackage(null)}
         />
       )}
     </div>

@@ -247,19 +247,14 @@ function createOperatorToursRouter({ admin, db, verifyFirebaseUser }) {
           const { type, reason, proposedDate } = request.body?.request || {};
           const trimmedReason = typeof reason === "string" ? reason.trim() : "";
           if (
-            !["cancel", "reschedule"].includes(type)
+            type !== "reschedule"
             || !trimmedReason
             || trimmedReason.length > 1000
-            || (
-              type === "reschedule"
-              && (
-                !validDepartureDate(proposedDate)
-                || !proposedDate
-              )
-            )
+            || !validDepartureDate(proposedDate)
+            || !proposedDate
           ) {
             return response.status(400).json({
-              error: "Provide a valid departure change request and reason.",
+              error: "Provide a valid proposed departure date and reschedule reason.",
             });
           }
 
@@ -284,7 +279,7 @@ function createOperatorToursRouter({ admin, db, verifyFirebaseUser }) {
                 { status: 409 },
               );
             }
-            if (type === "reschedule" && proposedDate === String(tour.date).slice(0, 10)) {
+            if (proposedDate === String(tour.date).slice(0, 10)) {
               throw Object.assign(
                 new Error("Choose a new date different from the current departure."),
                 { status: 400 },
@@ -327,7 +322,9 @@ function createOperatorToursRouter({ admin, db, verifyFirebaseUser }) {
                 { status: 409 },
               );
             }
-            const startingNewDeparture = tour.scheduleStatus === "Completed";
+            const startingNewDeparture = ["Completed", "Cancelled"].includes(
+              tour.scheduleStatus,
+            );
             if (
               startingNewDeparture
               && (
@@ -369,7 +366,10 @@ function createOperatorToursRouter({ admin, db, verifyFirebaseUser }) {
             transaction.update(reference, {
               date,
               scheduleStatus: date ? "Scheduled" : "Unscheduled",
-              ...(startingNewDeparture && !departureAlreadyArchived
+              ...(tour.status === "Cancelled" && startingNewDeparture
+                ? { status: "Active" }
+                : {}),
+              ...(tour.scheduleStatus === "Completed" && !departureAlreadyArchived
                 ? {
                     completedDepartures: admin.firestore.FieldValue.arrayUnion({
                       departureId: randomUUID(),

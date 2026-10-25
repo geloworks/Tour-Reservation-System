@@ -45,6 +45,18 @@ function formatDate(value) {
       });
 }
 
+function canSubmitAnotherModification(modificationRequest) {
+      if (modificationRequest?.status !== "Approved") {
+        return modificationRequest?.status !== "Requested";
+      }
+      return (
+        Boolean(modificationRequest.appliedChanges) &&
+        ["No price difference", "Paid", "Refunded"].includes(
+          modificationRequest.paymentAdjustmentStatus,
+        )
+      );
+}
+
 function BookingCard({
   id,
   booking,
@@ -72,7 +84,7 @@ function BookingCard({
     booking.paymentStatus === "Paid" &&
     !["cancelled", "declined", "completed"].includes(status.toLowerCase()) &&
     !["Requested", "Approved"].includes(booking.cancellationStatus) &&
-    !["Requested", "Approved"].includes(modificationStatus);
+    canSubmitAnotherModification(modificationRequest);
   return (
     <article id={id} className="scroll-mt-24 rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -218,6 +230,18 @@ function BookingCard({
                     {modificationRequest.appliedChanges.guests}{" "}
                     {modificationRequest.appliedChanges.guests === 1 ? "guest" : "guests"}.
                   </p>
+                )}
+                {canRequestModification && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestModification(booking)}
+                    disabled={isRequestingModification}
+                    className="mt-2 rounded-lg border border-[#dfe7df] bg-[#f7f8f3] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:opacity-50"
+                  >
+                    {isRequestingModification
+                      ? "Submitting request..."
+                      : "Request another modification"}
+                  </button>
                 )}
               </div>
             ) : (
@@ -448,7 +472,7 @@ function CustomerBookings() {
       || ["cancelled", "declined", "completed"].includes(
         String(booking.status || "").toLowerCase(),
       )
-      || ["Requested", "Approved"].includes(booking.modificationRequest?.status)
+      || !canSubmitAnotherModification(booking.modificationRequest)
       || ["Requested", "Approved"].includes(booking.cancellationStatus)
     ) {
       return false;

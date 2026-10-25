@@ -293,7 +293,9 @@ export default function AdminPackageWizard({
   });
   const [description, setDescription] = useState(initialPackage?.description || "");
   const [days, setDays] = useState(String(initialPackage?.days || "1"));
-  const [operatorId, setOperatorId] = useState("");
+  const [operatorId, setOperatorId] = useState(
+    initialPackage?.assignedOperatorId || "",
+  );
   const [itineraries, setItineraries] = useState(() =>
     initialPackage?.itineraries?.length
       ? initialPackage.itineraries.map((stop) => ({
@@ -591,7 +593,7 @@ export default function AdminPackageWizard({
                 : operatorDisplayName,
             }
           : {}),
-        ...(!operatorMode ? { createdByRole: "admin" } : {}),
+        ...(!operatorMode && !initialPackage ? { createdByRole: "admin" } : {}),
         itineraries: itineraries.map((stop) => ({
           day: Number(stop.day),
           landmark: stop.landmark.trim(),

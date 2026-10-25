@@ -103,7 +103,7 @@ function Customer() {
     () => firestoreTours.filter(
       (tour) =>
         (!tour.status || tour.status === "Active")
-        && !["Ongoing", "Completed"].includes(tour.scheduleStatus)
+        && !["Ongoing", "Completed", "Cancelled"].includes(tour.scheduleStatus)
         && (
           !tour.date
           || String(tour.date).slice(0, 10) >= today
@@ -424,7 +424,7 @@ function Customer() {
       return;
     }
     if (
-      ["Ongoing", "Completed"].includes(tour.scheduleStatus)
+      ["Ongoing", "Completed", "Cancelled"].includes(tour.scheduleStatus)
       || String(tour.date).slice(0, 10) < new Date().toISOString().slice(0, 10)
     ) {
       setBookingError("This departure is ongoing, completed, or has already passed and is no longer available for booking.");
@@ -612,7 +612,7 @@ function Customer() {
           />
         ) : (
           <>
-            <Hero />
+            <Hero tours={toursWithOperatorNames} isLoading={isLoadingTours} />
             <TourList
               tours={toursWithOperatorNames}
               isLoading={isLoadingTours}
@@ -676,13 +676,20 @@ function Customer() {
                 )}
               </div>
             </div>
-            {isTourPage && (
-              <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[#dfe7df] py-5 px-1 text-sm text-[#7a7b75] lg:px-2">
-                <span>{detailsTour.days || 1} {(detailsTour.days || 1) === 1 ? "day" : "days"}</span>
-                <span className="font-semibold text-[#20231f]">{peso.format(getPackageStartingPrice(detailsTour))} <span className="font-normal text-[#7a7b75]">/ adult</span></span>
-                {Number.isFinite(reviewAverage) && <span className="text-[#8a6838]">★ {reviewAverage.toFixed(1)} rating</span>}
-              </div>
-            )}
+            <div className={isTourPage
+              ? "mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[#dfe7df] py-5 px-1 text-sm text-[#7a7b75] lg:px-2"
+              : "mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 px-1 text-sm text-[#7a7b75]"}>
+              {isTourPage && (
+                <>
+                  <span>{detailsTour.days || 1} {(detailsTour.days || 1) === 1 ? "day" : "days"}</span>
+                  <span className="font-semibold text-[#20231f]">{peso.format(getPackageStartingPrice(detailsTour))} <span className="font-normal text-[#7a7b75]">/ adult</span></span>
+                  {Number.isFinite(reviewAverage) && <span className="text-[#8a6838]">★ {reviewAverage.toFixed(1)} rating</span>}
+                </>
+              )}
+              {Number(detailsTour.capacity) > 0 && (
+                <span>Maximum capacity: {detailsTour.capacity} travelers</span>
+              )}
+            </div>
             <div className={isTourPage
               ? "mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)] lg:items-start"
               : "mt-7 border-t border-[#e4e2db] pt-6"}>

@@ -10,6 +10,7 @@ import { DeleteConfirmModal, Empty, Modal, Panel } from "./AdminShared.jsx";
 export function TourPackageManagement({
   packages,
   onReview,
+  onEditTourPackage,
   onDeleteTourPackage,
 }) {
   const [search, setSearch] = useState("");
@@ -213,6 +214,13 @@ export function TourPackageManagement({
                     className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47]"
                   >
                     View details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEditTourPackage(tourPackage)}
+                    className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+                  >
+                    Edit package
                   </button>
                   {["Active", "Archived"].includes(tourPackage.status) && (
                     <button

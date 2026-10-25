@@ -182,6 +182,43 @@ export function createAdminTourActions({
     }
   }
 
+  async function updateAdminPackage(tourPackage, packageDetails) {
+    setErrorMessage("");
+    try {
+      const packageRef = doc(db, "tourPackages", tourPackage.id);
+      await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(packageRef);
+        if (!snapshot.exists()) {
+          throw new Error("This tour package no longer exists.");
+        }
+        if (snapshot.data().pendingChanges) {
+          throw new Error(
+            "Review the operator's pending changes before editing this package.",
+          );
+        }
+        transaction.update(packageRef, {
+          ...packageDetails,
+          updatedAt: serverTimestamp(),
+          lastEditedBy: auth.currentUser?.uid || "",
+          lastEditedByRole: "admin",
+        });
+      });
+      logAdminActivity(
+        "tour_package_updated_by_admin",
+        `Updated tour package directly: ${packageDetails.name || tourPackage.name || tourPackage.id}`,
+      );
+      notifySuccess("Tour package updated successfully.");
+      return true;
+    } catch (error) {
+      console.error("Unable to update admin tour package:", error);
+      const message = error?.code === "permission-denied"
+        ? "Unable to update this package. Check your Firestore permissions."
+        : error.message || "Unable to update this package. Please try again.";
+      setErrorMessage(message);
+      throw new Error(message, { cause: error });
+    }
+  }
+
   async function addTourCategory(name) {
     const normalizedName = name.trim().toLocaleLowerCase();
     if (
@@ -467,7 +504,7 @@ export function createAdminTourActions({
         };
         transaction.update(packageRef, {
           ...(decision === "Approved" && request.type === "cancel"
-            ? { status: "Cancelled", scheduleStatus: "Cancelled" }
+            ? { scheduleStatus: "Cancelled" }
             : {}),
           ...(decision === "Approved" && request.type === "reschedule"
             ? {
@@ -580,6 +617,7 @@ export function createAdminTourActions({
 
   return {
     createAdminPackage,
+    updateAdminPackage,
     addTourCategory,
     updateTourCategory,
     setTourCategoryActive,
