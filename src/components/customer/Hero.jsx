@@ -38,10 +38,6 @@ function Hero({ tours = [], isLoading = false }) {
   return (
     <section className="mx-auto grid max-w-360 items-center gap-9 px-5 pb-16 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[0.88fr_1.12fr] lg:gap-10 lg:px-14 lg:pb-24 lg:pt-18">
       <div className="relative z-10 pb-1 lg:pb-8">
-        <div className="mb-6 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[2px] text-[#53765d]">
-          <span className="h-px w-7 bg-[#53765d]" />
-          Good trips, good people
-        </div>
         <h1 className="max-w-152.5 font-serif text-[clamp(3.5rem,8vw,6.3rem)] leading-[0.96] tracking-[-0.065em] text-[#20231f]">
           Go a little
           <br />
@@ -51,14 +47,6 @@ function Hero({ tours = [], isLoading = false }) {
           Thoughtful little trips, hosted by people who know a place by heart.
           Find your next memorable escape.
         </p>
-        <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-[12px] font-medium text-[#52564f]">
-          <span className="flex items-center gap-2">
-            <span className="text-[#c49555]">✳</span> Small groups, always
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="text-[#c49555]">✳</span> Local hosts
-          </span>
-        </div>
       </div>
 
       <div className="group relative min-h-90 overflow-hidden rounded-[5px] bg-[#eeece5] sm:min-h-117.5 lg:min-h-135">

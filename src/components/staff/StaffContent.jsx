@@ -321,7 +321,7 @@ export function StaffDepartures({
       isCurrent:
         tourPackage.scheduleStatus === "Completed"
         && String(tourPackage.date || "").slice(0, 10)
-          === String(departure.date || "").slice(0, 10),
+        === String(departure.date || "").slice(0, 10),
     }));
     if (
       tourPackage.scheduleStatus === "Completed"
@@ -1120,25 +1120,25 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
   const [itineraries, setItineraries] = useState(() =>
     initialPackage?.itineraries?.length
       ? initialPackage.itineraries.map((item) => ({
-          day: String(item.day ?? "1"),
-          landmark: item.landmark || "",
-          hours: String(item.hours ?? ""),
-          minutes: String(item.minutes ?? ""),
-          startTime: item.startTime || "",
-          endTime: item.endTime || "",
-          duration: item.duration || "",
-          notes: item.notes || "",
-        }))
+        day: String(item.day ?? "1"),
+        landmark: item.landmark || "",
+        hours: String(item.hours ?? ""),
+        minutes: String(item.minutes ?? ""),
+        startTime: item.startTime || "",
+        endTime: item.endTime || "",
+        duration: item.duration || "",
+        notes: item.notes || "",
+      }))
       : [{
-          day: "1",
-          landmark: "",
-          hours: "",
-          minutes: "",
-          startTime: "",
-          endTime: "",
-          duration: "",
-          notes: "",
-        }],
+        day: "1",
+        landmark: "",
+        hours: "",
+        minutes: "",
+        startTime: "",
+        endTime: "",
+        duration: "",
+        notes: "",
+      }],
   );
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [placesLoading, setPlacesLoading] = useState(false);
@@ -1593,24 +1593,24 @@ export function StaffModificationRequests({
             const requestedChildren = Number(changes?.children || 0);
             const guestCountsChanged = changes?.adults !== undefined
               ? Number(previous.adults) !== requestedAdults
-                || Number(previous.children || 0) !== requestedChildren
+              || Number(previous.children || 0) !== requestedChildren
               : Number(previous.guests || 1) !== requestedGuestCount;
             const revisedAmount = changes && tourPackage
               ? guestCountsChanged
                 ? calculatePackageTotal(
-                    tourPackage,
-                    changes.adults !== undefined
-                      ? requestedAdults
-                      : requestedGuestCount,
-                    changes.adults !== undefined ? requestedChildren : 0,
-                  )
+                  tourPackage,
+                  changes.adults !== undefined
+                    ? requestedAdults
+                    : requestedGuestCount,
+                  changes.adults !== undefined ? requestedChildren : 0,
+                )
                 : Number(booking.amount || 0)
               : null;
             const paymentDifference = revisedAmount == null
               ? null
               : Math.round(
-                  (revisedAmount - Number(booking.amount || 0)) * 100,
-                ) / 100;
+                (revisedAmount - Number(booking.amount || 0)) * 100,
+              ) / 100;
             const isPending = request.status === "Requested";
             const isUpdating = updatingBookingId === booking.id;
             return (
@@ -1632,13 +1632,12 @@ export function StaffModificationRequests({
                     </p>
                   </div>
                   <span
-                    className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
-                      isPending
-                        ? "bg-[#f5efe1] text-[#8a6838]"
-                        : request.status === "Approved"
-                          ? "bg-[#e4f1e5] text-[#315b47]"
-                          : "bg-[#fff0ec] text-[#a24a43]"
-                    }`}
+                    className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${isPending
+                      ? "bg-[#f5efe1] text-[#8a6838]"
+                      : request.status === "Approved"
+                        ? "bg-[#e4f1e5] text-[#315b47]"
+                        : "bg-[#fff0ec] text-[#a24a43]"
+                      }`}
                   >
                     {request.status}
                   </span>

@@ -1,40 +1,44 @@
 # Elsewhere
 
-Elsewhere is a tour and travel booking platform for browsing trips, booking reservations, managing customer requests, and handling payments with Stripe. The app uses a React + Vite frontend, Firebase Authentication and Firestore for identity and data, and a separate Express API for secure payment and webhook processing.
+Elsewhere is a tour and travel booking platform. Customers can browse tour packages, check their maximum capacity, request bookings, and pay securely through Stripe. Tour operators manage packages, departures, and customer bookings; administrators manage platform operations.
+
+The application uses React and Vite, Firebase Authentication and Cloud Firestore, and a separate Express API for privileged operations such as payment processing.
 
 ## Features
 
-- Customer trip browsing and booking flow
-- Secure checkout using Stripe Payment Elements
-- Firebase-authenticated staff/admin access
-- Booking modification requests from customers
-- Admin management for tours, departures, refunds, operators, and users
-- Staff earnings and reporting views for paid bookings
-- Notification updates for cancellations/restorations
+- Customer tour discovery, package details, and booking flow
+- Tour capacity display and capacity-aware reservations
+- Stripe Payment Element checkout
+- Customer booking history, notifications, and modification requests
+- Operator package management, departure scheduling, and status tracking
+- Customer lists for active and completed departures
+- Admin management for packages, users, operators, booking requests, and refunds
+- Staff earnings and booking reports
 
 ## Repository structure
 
-- `src/App.jsx` sets up the app shell and router
-- `src/main.jsx` bootstraps the React app
-- `src/pages/` contains customer, staff, admin, and auth screens
-- `src/components/` contains shared and role-specific UI
-- `src/services/` contains Firebase, OpenTripMap, and payment integrations
-- `src/utils/` contains formatters and shared helper logic
-- `server/` contains the Express backend and Stripe/Firebase server-side flow
-- `ARCHITECTURE.md` contains the broader system design and payment architecture
+- `src/App.jsx` configures the application shell and routes
+- `src/main.jsx` bootstraps the React application
+- `src/pages/` contains customer, staff, admin, and authentication screens
+- `src/components/` contains shared and role-specific interface components
+- `src/services/` contains Firebase, OpenTripMap, Stripe, and domain services
+- `src/utils/` contains shared formatting and booking helpers
+- `server/` contains the Express API, Firebase Admin setup, and Stripe flows
+- `ARCHITECTURE.md` describes system design and payment trust boundaries
 
 ## Requirements
 
-- Node.js 20+
+- Node.js `^20.19.0` or `>=22.12.0` (required by Vite 8)
 - npm
-- Firebase project with Authentication and Firestore enabled
-- Stripe test-mode API keys
-- Firebase service-account credentials for the local backend
+- A Firebase project with Authentication and Cloud Firestore enabled
+- Stripe test-mode API keys for local payment testing
+- Firebase service-account credentials for the Express server
 - Stripe CLI for local webhook testing
+- An OpenTripMap API key for place search in package management
 
 ## Environment setup
 
-Create a root `.env.local` file based on the example values in `.env.example`:
+Create a root `.env.local` based on `.env.example`:
 
 ```env
 VITE_OPENTRIPMAP_API_KEY=your-opentripmap-api-key
@@ -48,79 +52,86 @@ VITE_FIREBASE_APP_ID=your-app-id
 VITE_FIREBASE_MEASUREMENT_ID=your-measurement-id
 ```
 
-Create a backend environment file at `server/.env`:
+`VITE_OPENTRIPMAP_API_KEY` is used for place search. The Firebase values configure the client SDK. `VITE_STRIPE_PUBLISHABLE_KEY` is used by Stripe.js and Elements. Leave `VITE_STRIPE_SERVER_URL` empty during local development; in production, set it to the deployed Express API base URL.
+
+Create `server/.env` for local backend development:
 
 ```env
-STRIPE_SECRET_KEY=your-stripe-secret-key
-STRIPE_WEBHOOK_SECRET=your-stripe-webhook-signing-secret
-FIREBASE_SERVICE_ACCOUNT_PATH=/absolute/path/to/service-account.json
+STRIPE_SECRET_KEY=sk_test_your-secret-key
+STRIPE_WEBHOOK_SECRET=whsec_your-webhook-signing-secret
+FIREBASE_SERVICE_ACCOUNT_PATH=C:\path\to\service-account.json
 FRONTEND_URL=http://localhost:5173
 PORT=4242
 ```
 
-Important:
+The server can load Firebase service-account credentials from `FIREBASE_SERVICE_ACCOUNT_PATH`, `FIREBASE_SERVICE_ACCOUNT_BASE64`, or `FIREBASE_SERVICE_ACCOUNT_JSON`. For local use, prefer a service-account file stored outside the repository. Configure the base64 or JSON form only in a secure server environment when appropriate.
 
-- Do not commit secret keys or Firebase service-account JSON files.
-- Keep the service-account credential outside the repository.
-- `.env.local` and `server/.env` are ignored by Git.
+Never expose `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or Firebase service-account credentials to the browser or commit them to source control. `.env.local` and `server/.env` are ignored by Git. The `VITE_` prefix makes values available to frontend code; only use it for public client configuration.
 
 ## Local development
 
-Install frontend dependencies:
+Install and start the frontend from the repository root:
 
 ```powershell
 npm install
 npm run dev
 ```
 
-In a separate terminal, start the Express server:
+In a second terminal, install and start the Express API:
 
 ```powershell
 cd server
 npm install
-npm start
+npm run dev
 ```
 
-The frontend runs on port `5173` and the Express server runs on port `4242` by
-default. During development, Vite proxies `/api` requests to the local Express
-server, so the frontend uses its own origin for API requests. This works both
-at `http://localhost:5173` and through a forwarded frontend port. Forward port
-`5173` for browser access; the API port does not need to be publicly forwarded.
+The frontend is available at `http://localhost:5173`; the API defaults to `http://localhost:4242`. Vite proxies `/api` requests to the local API, so the browser can use the frontend origin. Forward port `5173` for browser access; the API port does not need to be publicly forwarded.
 
-`VITE_STRIPE_SERVER_URL` is for production deployments. Leave it empty for
-local development. If Vite reports that the forwarded host is not allowed,
-allow that specific forwarded hostname in Vite's `server.allowedHosts`
-configuration rather than allowing every host.
+If Vite reports that a forwarded host is not allowed, allow only that specific hostname in Vite's `server.allowedHosts` configuration rather than allowing every host.
+
+## Operator workflow
+
+- Create and manage tour packages in **My Packages**.
+- Schedule package departures and update their statuses in **Departures**.
+- Use **View customers** on a departure to see its eligible customer bookings. Completed departures remain in the archive and retain their customer lists.
+- Handle new booking requests and modification requests in their respective sections.
+
+There is no separate **Pending Tours** page. Booking and departure management are available in the sections above.
 
 ## Stripe webhook testing
 
-Use Stripe CLI to forward relevant events to the local backend:
+Sign in to the Stripe CLI and forward the events used by the application to the local API:
 
 ```powershell
 stripe login
 stripe listen --events payment_intent.succeeded,refund.created,refund.updated,refund.failed --forward-to localhost:4242/api/stripe-webhook
 ```
 
-Copy the signing secret printed by the CLI into `STRIPE_WEBHOOK_SECRET` in `server/.env`, restart the Express server, and leave the Stripe listener running while testing payments.
-
-Use Stripe test card numbers during local development. The app records completed bookings from the verified webhook, not from trusting a browser redirect.
+Copy the signing secret printed by the CLI into `STRIPE_WEBHOOK_SECRET` in `server/.env`, restart the API, and keep the listener running while testing payments. Use Stripe test card numbers during local development. A completed booking is recorded from the verified webhook event, not from a browser redirect.
 
 ## Validation
+
+Run the frontend checks from the repository root:
 
 ```powershell
 npm run lint
 npm run build
-cd server
-npm run lint
+```
+
+Run the backend linter from the repository root:
+
+```powershell
+npm run lint --prefix server
 ```
 
 ## Deployment notes
 
-- Deploy the Vite app and Express server separately.
-- Configure production environment variables on the server host.
-- Register the HTTPS Stripe webhook URL in your Stripe dashboard.
-- Keep Firebase Authentication and Firestore as the application data backend.
+- Deploy the Vite frontend and Express API separately.
+- Set the frontend environment variables in the frontend host and server-only variables in the API host.
+- Set `VITE_STRIPE_SERVER_URL` to the deployed API URL and configure `FRONTEND_URL` to the deployed frontend origin.
+- Register the HTTPS Stripe webhook endpoint `/api/stripe-webhook` in the Stripe dashboard.
+- Keep Firebase service-account credentials and Stripe secret keys exclusively on the server.
 
 ## Additional documentation
 
-- `ARCHITECTURE.md` documents the payment flow and system design.
+- [ARCHITECTURE.md](./ARCHITECTURE.md) documents the system design and payment flow.

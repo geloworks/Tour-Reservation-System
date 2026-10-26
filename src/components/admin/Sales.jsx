@@ -1,8 +1,5 @@
 import { useMemo, useState } from "react";
-
 import { peso } from "../../utils/formatters.js";
-
-
 
 export function Sales({
   bookings,

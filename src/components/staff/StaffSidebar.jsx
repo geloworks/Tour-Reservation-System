@@ -118,8 +118,8 @@ function StaffSidebar({
             const GroupIcon = sectionIcons[item];
             const groupPendingCount = item === "Booking Management"
               ? pendingBookingRequestsCount
-                + pendingModificationRequestsCount
-                + pendingCancellationRequestsCount
+              + pendingModificationRequestsCount
+              + pendingCancellationRequestsCount
               : 0;
             return (
               <div key={item}>
