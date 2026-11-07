@@ -10,6 +10,7 @@ const EDITABLE_PACKAGE_FIELDS = [
   "placeName",
   "country",
   "placeId",
+  "placeXid",
   "latitude",
   "longitude",
   "lat",
@@ -33,6 +34,10 @@ const EDITABLE_PACKAGE_FIELDS = [
   "fees",
   "discount",
   "meetingPoint",
+  "image",
+  "imageAlt",
+  "imageSource",
+  "gallery",
 ];
 const OPERATOR_ROLES = new Set([
   "staff",
@@ -275,7 +280,7 @@ function createOperatorToursRouter({ admin, db, verifyFirebaseUser }) {
             }
             if (tour.departureChangeRequest?.status === "Requested") {
               throw Object.assign(
-                new Error("This departure already has a request awaiting admin review."),
+                new Error("This departure already has a request in progress."),
                 { status: 409 },
               );
             }
@@ -287,9 +292,10 @@ function createOperatorToursRouter({ admin, db, verifyFirebaseUser }) {
             }
             transaction.update(reference, {
               departureChangeRequest: {
+                requestId: randomUUID(),
                 type,
                 reason: trimmedReason,
-                ...(type === "reschedule" ? { proposedDate } : {}),
+                proposedDate,
                 previousDate: String(tour.date).slice(0, 10),
                 status: "Requested",
                 requestedBy: request.firebaseUser.uid,
@@ -349,7 +355,7 @@ function createOperatorToursRouter({ admin, db, verifyFirebaseUser }) {
               && (!packageBookings.empty || !tourBookings.empty)
             ) {
               throw Object.assign(
-                new Error("Departure dates cannot be changed or removed after bookings exist."),
+                new Error("This package has booking history. Submit a reschedule request for admin review to change its departure date."),
                 { status: 409 },
               );
             }

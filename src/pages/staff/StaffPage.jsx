@@ -16,6 +16,7 @@ import LogoutModal from "../../components/common/LogoutModal.jsx";
 import StaffSidebar from "../../components/staff/StaffSidebar.jsx";
 import WorkspaceHeader from "../../components/common/WorkspaceHeader.jsx";
 import {
+  StaffBookingHistory,
   StaffBookingRequests,
   StaffDepartures,
   StaffDashboard,
@@ -53,6 +54,7 @@ const sectionPaths = {
   Reviews: "reviews",
   Departures: "departures",
   "Booking Requests": "booking-requests",
+  "Booking History": "booking-history",
   "Modification Requests": "modification-requests",
   "Earnings & Reports": "earnings-reports",
 };
@@ -368,7 +370,9 @@ function Staff({ user }) {
           ),
         ]);
         if (!packageBookings.empty || !tourBookings.empty) {
-          setErrorMessage("Departure dates cannot be changed or removed after bookings exist.");
+          setErrorMessage(
+            "This package has booking history. Submit a reschedule request for admin review to change its departure date.",
+          );
           return false;
         }
       }
@@ -692,6 +696,16 @@ function Staff({ user }) {
                     bookings={data.bookings}
                     onStatusChange={updateBookingStatus}
                     updatingBookingId={updatingBookingId}
+                  />
+                }
+              />
+              <Route
+                path={sectionPaths["Booking History"]}
+                element={
+                  <StaffBookingHistory
+                    packages={data.packages}
+                    bookings={data.bookings}
+                    user={user}
                   />
                 }
               />

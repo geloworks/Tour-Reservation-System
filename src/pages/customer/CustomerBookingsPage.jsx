@@ -13,6 +13,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { loadStripe } from "@stripe/stripe-js";
 import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
+import PrintableTicket from "../../components/customer/PrintableTicket.jsx";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { auth, db } from "../../services/firebase/firebase.js";
 import {
@@ -67,8 +68,12 @@ function BookingCard({
   onPayRemainingBalance,
   isPayingRemainingBalance,
   onReviewTour,
+  onOpenTicket,
 }) {
   const status = booking.status || "Pending";
+  const canPrintTicket = ["confirmed", "completed"].includes(
+    String(status).toLowerCase(),
+  );
   const cancellationRequested = booking.cancellationStatus === "Requested";
   const modificationRequest = booking.modificationRequest;
   const modificationStatus = modificationRequest?.status;
@@ -128,19 +133,32 @@ function BookingCard({
           Note: {booking.notes}
         </p>
       )}
-      {String(status).toLowerCase() === "completed" && booking.paymentStatus === "Paid" && (
-        <div className="mt-4 border-t border-[#edf0eb] pt-4">
-          {booking.reviewId ? (
-            <p className="text-sm font-medium text-[#315b47]" role="status">
-              Thank you for reviewing this tour.
-            </p>
-          ) : (
+      {(canPrintTicket || (String(status).toLowerCase() === "completed" && booking.paymentStatus === "Paid")) && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0eb] pt-4">
+          <div className="min-w-0 flex-1">
+            {String(status).toLowerCase() === "completed" && booking.paymentStatus === "Paid" ? (
+              booking.reviewId ? (
+                <p className="text-sm font-medium text-[#315b47]" role="status">
+                  Thank you for reviewing this tour.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onReviewTour(booking)}
+                  className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+                >
+                  Rate this tour
+                </button>
+              )
+            ) : null}
+          </div>
+          {canPrintTicket && (
             <button
               type="button"
-              onClick={() => onReviewTour(booking)}
-              className="rounded-lg bg-[#edf5ee] px-3 py-2 text-xs font-semibold text-[#315b47]"
+              onClick={() => onOpenTicket(booking)}
+              className="shrink-0 rounded-lg border border-[#315b47] px-3 py-2 text-xs font-semibold text-[#315b47] transition hover:bg-[#edf5ee]"
             >
-              Rate this tour
+              View / print ticket
             </button>
           )}
         </div>
@@ -300,6 +318,7 @@ function CustomerBookings() {
   const [reviewBooking, setReviewBooking] = useState(null);
   const [reviewError, setReviewError] = useState("");
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [ticketBooking, setTicketBooking] = useState(null);
 
   useEffect(() => {
     return onAuthStateChanged(auth, setUser);
@@ -804,6 +823,7 @@ function CustomerBookings() {
                       setReviewError("");
                       setReviewBooking(selectedBooking);
                     }}
+                     onOpenTicket={setTicketBooking}
                   />
                   ))}
                 </div>
@@ -841,6 +861,7 @@ function CustomerBookings() {
                       setReviewError("");
                       setReviewBooking(selectedBooking);
                     }}
+                     onOpenTicket={setTicketBooking}
                   />
                   ))}
                 </div>
@@ -888,6 +909,12 @@ function CustomerBookings() {
             if (!isSubmittingReview) setReviewBooking(null);
           }}
           onSubmit={submitReview}
+        />
+      )}
+      {ticketBooking && (
+        <PrintableTicket
+          booking={ticketBooking}
+          onClose={() => setTicketBooking(null)}
         />
       )}
       <Footer />

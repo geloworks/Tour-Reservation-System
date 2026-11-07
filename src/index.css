@@ -48,3 +48,432 @@ body:has([role="dialog"]) {
   background: #dce6d8;
   color: #20231f;
 }
+
+.print-ticket-content {
+  scrollbar-width: thin;
+  scrollbar-color: #a8b9aa transparent;
+  scrollbar-gutter: stable;
+}
+
+.print-ticket-content::-webkit-scrollbar {
+  width: 10px;
+}
+
+.print-ticket-content::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 8px 0;
+}
+
+.print-ticket-content::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: #a8b9aa;
+  background-clip: padding-box;
+}
+
+.print-ticket-content:hover::-webkit-scrollbar-thumb {
+  background: #71866f;
+  background-clip: padding-box;
+}
+
+.print-ticket-document,
+.print-ticket-document * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.print-ticket-print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-ticket-shell,
+  .print-ticket-shell * {
+    visibility: visible !important;
+  }
+
+  .print-ticket-shell {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  .print-ticket-content {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .print-ticket-document {
+    display: none !important;
+    max-width: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-ticket-print-only {
+    display: block !important;
+    width: 100% !important;
+    max-width: 194mm !important;
+    margin: 0 auto !important;
+    overflow: hidden;
+    box-sizing: border-box;
+    border: 1px solid #dfe7df;
+    border-radius: 5mm;
+    background: #fff;
+    color: #20231f;
+    font-family: var(--font-sans);
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-ticket-print-only,
+  .print-ticket-print-only * {
+    visibility: visible !important;
+  }
+}
+
+.print-pass-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5mm;
+    padding: 4mm 8mm 3.5mm;
+    border-bottom: 1px solid #e3e9e3;
+  }
+
+  .print-pass-brand {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+  }
+
+  .print-pass-logo {
+    width: 13mm;
+    height: 13mm;
+    border: 1px solid #dfe7df;
+    border-radius: 3mm;
+    object-fit: cover;
+  }
+
+  .print-pass-brand-name {
+    margin: 0;
+    color: #315b47;
+    font-family: var(--font-serif);
+    font-size: 18pt;
+    line-height: 1;
+    letter-spacing: -0.5pt;
+  }
+
+  .print-pass-brand-tag,
+  .print-pass-status,
+  .print-pass-heading p,
+  .print-pass-heading span,
+  .print-pass-route-stop span,
+  .print-pass-detail span,
+  .print-pass-total span,
+  .print-pass-note > span,
+  .print-pass-reference span {
+    margin: 0;
+    font-size: 6.5pt;
+    font-weight: 700;
+    letter-spacing: 1pt;
+    text-transform: uppercase;
+  }
+
+  .print-pass-brand-tag {
+    margin-top: 1mm;
+    color: #71866f;
+  }
+
+  .print-pass-status {
+    padding: 2.5mm 4mm;
+    border: 1px solid #bcd4c0;
+    border-radius: 999px;
+    color: #315b47;
+    background: #edf5ee;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .print-pass-heading {
+    padding: 5mm 8mm 6mm;
+    color: #fff;
+    background: #315b47;
+  }
+
+  .print-pass-heading p,
+  .print-pass-heading span {
+    color: #cfe0cf;
+  }
+
+  .print-pass-heading h1 {
+    max-width: 170mm;
+    margin: 1mm 0 1mm;
+    font-family: var(--font-serif);
+    font-size: 20pt;
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -0.5pt;
+    display: block;
+    overflow: visible;
+  }
+
+  .print-pass-cover {
+    display: block;
+    width: 100%;
+    height: 25mm;
+    object-fit: cover;
+  }
+
+  .print-pass-route {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18mm minmax(0, 1fr);
+    align-items: center;
+    gap: 4mm;
+    padding: 4mm 8mm;
+    border-bottom: 1px solid #e3e9e3;
+  }
+
+  .print-pass-route-stop span,
+  .print-pass-detail span,
+  .print-pass-total span,
+  .print-pass-note > span,
+  .print-pass-reference span {
+    display: block;
+    color: #71866f;
+  }
+
+  .print-pass-route-stop strong {
+    display: block;
+    margin-top: 1mm;
+    color: #20231f;
+    font-family: var(--font-serif);
+    font-size: 11pt;
+    line-height: 1.15;
+  }
+
+  .print-pass-route-stop-end {
+    text-align: right;
+  }
+
+  .print-pass-route-line {
+    position: relative;
+    border-top: 1px dashed #a8b9aa;
+  }
+
+  .print-pass-route-line::before,
+  .print-pass-route-line::after {
+    position: absolute;
+    top: -1.6mm;
+    width: 3mm;
+    height: 3mm;
+    border: 1px solid #71866f;
+    border-radius: 50%;
+    background: #fff;
+    content: "";
+  }
+
+  .print-pass-route-line::before {
+    left: -1.5mm;
+  }
+
+  .print-pass-route-line::after {
+    right: -1.5mm;
+  }
+
+  .print-pass-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 4mm;
+    padding: 2mm 8mm 0;
+  }
+
+  .print-pass-detail {
+    min-width: 0;
+    padding: 2.5mm 0;
+    border-bottom: 1px solid #edf0eb;
+  }
+
+  .print-pass-detail strong {
+    display: block;
+    margin-top: 1mm;
+    overflow-wrap: anywhere;
+    color: #20231f;
+    font-size: 8.5pt;
+    line-height: 1.15;
+  }
+
+  .print-pass-mono {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 7.5pt !important;
+  }
+
+  .print-pass-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5mm;
+    margin: 3mm 8mm 0;
+    padding: 2.5mm 4mm;
+    border-radius: 2mm;
+    background: #f7f8f3;
+  }
+
+  .print-pass-total strong {
+    color: #315b47;
+    font-family: var(--font-serif);
+    font-size: 13.5pt;
+    line-height: 1;
+  }
+
+  .print-pass-note {
+    margin: 3mm 8mm 0;
+    padding: 2.5mm 3.5mm;
+    border-left: 1mm solid #a8b9aa;
+    background: #fbfcf9;
+  }
+
+  .print-pass-note p {
+    margin: 1mm 0 0;
+    white-space: pre-wrap;
+    color: #59635b;
+    font-size: 7.5pt;
+    line-height: 1.25;
+  }
+
+  .print-pass-itinerary {
+    margin: 4mm 8mm 0;
+    break-inside: avoid;
+  }
+
+  .print-pass-section-label {
+    color: #71866f;
+    font-size: 6.5pt;
+    font-weight: 700;
+    letter-spacing: 1.2pt;
+    text-transform: uppercase;
+  }
+
+  .print-pass-itinerary-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 5mm;
+    margin-top: 1.5mm;
+  }
+
+  .print-pass-itinerary-item {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 2mm;
+    padding: 1.5mm 0;
+    border-bottom: 1px solid #edf0eb;
+    break-inside: avoid;
+  }
+
+  .print-pass-itinerary-image {
+    width: 14mm;
+    height: 10mm;
+    flex: 0 0 auto;
+    border-radius: 1.5mm;
+    object-fit: cover;
+  }
+
+  .print-pass-itinerary-copy {
+    min-width: 0;
+  }
+
+  .print-pass-itinerary-copy span,
+  .print-pass-itinerary-copy small {
+    display: block;
+    color: #71866f;
+    font-size: 6pt;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .print-pass-itinerary-copy strong {
+    display: block;
+    margin: 0.5mm 0;
+    color: #20231f;
+    font-size: 7.5pt;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .print-pass-tear {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34mm;
+    margin-top: 4mm;
+    border-top: 1px dashed #a8b9aa;
+    border-bottom: 1px dashed #a8b9aa;
+  }
+
+  .print-pass-tear-copy {
+    padding: 4mm 8mm;
+  }
+
+  .print-pass-tear-copy strong {
+    color: #315b47;
+    font-family: var(--font-serif);
+    font-size: 10.5pt;
+  }
+
+  .print-pass-tear-copy p {
+    margin: 1mm 0 0;
+    color: #59635b;
+    font-size: 7.5pt;
+    line-height: 1.25;
+  }
+
+  .print-pass-reference {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 1mm;
+    padding: 3mm 2.5mm;
+    border-left: 1px dashed #a8b9aa;
+    background: #f7f8f3;
+    text-align: center;
+  }
+
+  .print-pass-reference strong {
+    color: #20231f;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 10.5pt;
+    overflow-wrap: anywhere;
+  }
+
+  .print-pass-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 4mm;
+    padding: 3mm 8mm 4mm;
+    color: #7a7b75;
+    font-size: 6.5pt;
+  }
+
+@media print {
+  .print-ticket-screen-only {
+    display: none !important;
+  }
+}

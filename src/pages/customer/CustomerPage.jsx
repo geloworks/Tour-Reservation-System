@@ -36,6 +36,20 @@ function reviewDate(review) {
   return review.createdAt?.toDate?.() || new Date(review.createdAt || 0);
 }
 
+function formatDepartureDate(value) {
+  const dateValue = String(value || "").slice(0, 10);
+  if (!dateValue) return "Date to be announced";
+  const date = new Date(`${dateValue}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-PH", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+}
+
 function isActiveBookingForDeparture(booking, tour) {
   const status = String(booking.status || "").toLowerCase();
   const paymentStatus = String(booking.paymentStatus || "").toLowerCase();
@@ -80,6 +94,7 @@ function Customer() {
   const [bookingError, setBookingError] = useState("");
   const [detailsTour, setDetailsTour] = useState(null);
   const [tourReviews, setTourReviews] = useState([]);
+  const [reviewRatingFilter, setReviewRatingFilter] = useState("all");
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [reviewVotes, setReviewVotes] = useState({});
@@ -240,6 +255,7 @@ function Customer() {
   }, [user]);
 
   useEffect(() => {
+    setReviewRatingFilter("all");
     if (!detailsTour?.id) {
       setTourReviews([]);
       setIsLoadingReviews(false);
@@ -260,7 +276,10 @@ function Customer() {
           .map((item) => ({ id: item.id, ...item.data() }))
           .filter((review) => review.status !== "Hidden")
           .filter((review) => Number(review.rating) >= 1 && Number(review.rating) <= 5)
-          .sort((first, second) => reviewDate(second) - reviewDate(first));
+          .sort((first, second) =>
+            Number(second.rating) - Number(first.rating)
+            || reviewDate(second) - reviewDate(first),
+          );
         setTourReviews(reviews);
         setIsLoadingReviews(false);
       },
@@ -549,6 +568,23 @@ function Customer() {
   const reviewAverage = tourReviews.length
     ? tourReviews.reduce((total, review) => total + Number(review.rating), 0) / tourReviews.length
     : Number(detailsTour?.rating);
+  const filteredTourReviews = useMemo(
+    () => reviewRatingFilter === "all"
+      ? tourReviews
+      : tourReviews.filter((review) => Number(review.rating) === Number(reviewRatingFilter)),
+    [reviewRatingFilter, tourReviews],
+  );
+  const reviewRatingDistribution = useMemo(
+    () => [5, 4, 3, 2, 1].map((rating) => ({
+      rating,
+      count: tourReviews.filter((review) => Number(review.rating) === rating).length,
+    })),
+    [tourReviews],
+  );
+  const maxReviewRatingCount = Math.max(
+    1,
+    ...reviewRatingDistribution.map(({ count }) => count),
+  );
   const operatorDisplayName = detailsTour?.operatorDisplayName || "";
   const existingDepartureBooking = bookingTour
     ? customerBookings.find((booking) =>
@@ -696,11 +732,25 @@ function Customer() {
               <div className={isTourPage ? "space-y-8" : ""}>
               {detailsTour.itineraries?.length > 0 && (
                 <section className={isTourPage ? "rounded-3xl border border-[#e3e9e3] bg-white p-6 shadow-sm sm:p-8" : "mb-7"}>
-                  <h3 className="font-serif text-2xl">Your itinerary</h3>
+                  <h3 className="font-serif text-2xl">Your itinerary and departure schedule</h3>
                   {isTourPage && <p className="mt-2 text-sm text-[#7a7b75]">A thoughtful route through the places that make this trip special.</p>}
-                  <ol className="mt-4 space-y-3">
-                    {detailsTour.itineraries.map((stop, index) => (
-                      <li key={`${stop.landmark}-${index}`} className="flex items-start justify-between gap-4 border-b border-[#e4e2db] pb-3 text-sm">
+                  <div className="mt-5 overflow-hidden rounded-2xl border border-[#e3e9e3]">
+                    <div className="flex flex-col justify-between gap-2 bg-[#dcebdd] px-4 py-3 sm:flex-row sm:items-center">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-[1.5px] text-[#71866f]">
+                          Departure date
+                        </p>
+                        <p className="mt-1 text-sm font-semibold text-[#315b47]">
+                          {formatDepartureDate(detailsTour.date)}
+                        </p>
+                      </div>
+                      <span className="text-xs text-[#596b58]">
+                        {detailsTour.date ? "Scheduled departure" : "Schedule to be announced"}
+                      </span>
+                    </div>
+                    <ol className="divide-y divide-[#e4e2db]">
+                      {detailsTour.itineraries.map((stop, index) => (
+                      <li key={`${stop.landmark}-${index}`} className="flex items-start justify-between gap-4 bg-[#f8faf8] px-4 py-3 text-sm">
                         <span>
                           <span className="mr-2 text-xs font-semibold text-[#71866f]">
                             {stop.day ? `Day ${stop.day}` : String(index + 1).padStart(2, "0")}
@@ -708,12 +758,13 @@ function Customer() {
                           {stop.landmark}
                           {stop.notes && <span className="mt-1 block text-xs text-[#7a7b75]">{stop.notes}</span>}
                         </span>
-                        <span className="shrink-0 text-xs text-[#7a7b75]">
-                          {getItinerarySchedule(stop)}
+                        <span className="max-w-48 shrink-0 text-right text-xs text-[#7a7b75]">
+                          {getItinerarySchedule(stop) || "Schedule not provided"}
                         </span>
                       </li>
                     ))}
-                  </ol>
+                    </ol>
+                  </div>
                 </section>
               )}
               {(detailsTour.description || detailsTour.inclusions?.length || detailsTour.exclusions?.length || detailsTour.rules || detailsTour.cancellationPolicy) && (
@@ -762,14 +813,77 @@ function Customer() {
                     No customer reviews have been posted for this trip yet.
                   </p>
                 )}
+                {!isLoadingReviews && !reviewError && tourReviews.length > 0 && (
+                  <>
+                    <div className="mt-5">
+                      <p className="text-sm font-semibold text-[#59635b]">Filter by rating</p>
+                      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Filter reviews by rating">
+                        <button
+                          type="button"
+                          onClick={() => setReviewRatingFilter("all")}
+                          aria-pressed={reviewRatingFilter === "all"}
+                          className={`rounded-full border px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47] ${
+                            reviewRatingFilter === "all"
+                              ? "border-[#315b47] bg-[#315b47] text-white"
+                              : "border-[#dfe7df] bg-white text-[#59635b] hover:bg-[#f5f8f4]"
+                          }`}
+                        >
+                          All
+                        </button>
+                        {[5, 4, 3, 2, 1].map((rating) => (
+                          <button
+                            key={rating}
+                            type="button"
+                            onClick={() => setReviewRatingFilter(String(rating))}
+                            aria-label={`Filter reviews by ${rating} ${rating === 1 ? "star" : "stars"}`}
+                            aria-pressed={reviewRatingFilter === String(rating)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47] ${
+                              reviewRatingFilter === String(rating)
+                                ? "border-[#315b47] bg-[#315b47] text-white"
+                                : "border-[#dfe7df] bg-white text-[#59635b] hover:bg-[#f5f8f4]"
+                            }`}
+                          >
+                            <span aria-hidden="true" className="text-[#c49555]">★</span>
+                            {rating}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div
+                      className="mt-5 grid gap-x-8 gap-y-2 sm:grid-cols-2"
+                      role="img"
+                      aria-label={`Review ratings distribution: ${reviewRatingDistribution.map(({ rating, count }) => `${rating} stars, ${count}`).join("; ")}`}
+                    >
+                      {reviewRatingDistribution.map(({ rating, count }) => (
+                        <div key={rating} className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_2rem] items-center gap-2 text-xs">
+                          <span className="whitespace-nowrap text-[#59635b]">
+                            {rating} <span aria-hidden="true" className="text-[#c49555]">★</span>
+                          </span>
+                          <div className="h-2 overflow-hidden rounded-full bg-[#edf0eb]">
+                            <div
+                              className="h-full rounded-full bg-[#c49555] transition-[width]"
+                              style={{ width: `${(count / maxReviewRatingCount) * 100}%` }}
+                            />
+                          </div>
+                          <span className="text-right tabular-nums text-[#7a7b75]">{count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
                 {reviewVoteLoadError && (
                   <p role="status" className="mt-4 text-xs text-[#a13e2b]">
                     {reviewVoteLoadError}
                   </p>
                 )}
-                {!isLoadingReviews && tourReviews.length > 0 && (
+                {!isLoadingReviews && tourReviews.length > 0 && !filteredTourReviews.length && (
+                  <p className="mt-4 text-sm text-[#7a7b75]">
+                    No {reviewRatingFilter}-star reviews yet.
+                  </p>
+                )}
+                {!isLoadingReviews && filteredTourReviews.length > 0 && (
                   <div className="mt-4 space-y-4">
-                    {tourReviews.map((review) => {
+                    {filteredTourReviews.map((review) => {
                       const cannotVote =
                         (user && review.userId === user.uid)
                         || isOwnedByCurrentUser(detailsTour || {});

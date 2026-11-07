@@ -1,5 +1,6 @@
 import { peso } from "../../utils/formatters.js";
-import { getTimestamp } from "../../utils/adminUtils.js";
+import { getTimestamp, isOperatorRole } from "../../utils/adminUtils.js";
+import { auth } from "../../services/firebase/firebase.js";
 
 export function AdminLoading() {
   return (
@@ -10,15 +11,30 @@ export function AdminLoading() {
 }
 
 export function Dashboard({ data, earnings, activities = [] }) {
+  const currentAdmin = auth.currentUser;
+  const isAdminProfile = (user) => {
+    const role = String(user.role || "").trim().toLowerCase();
+    return ["admin", "administrator"].includes(role)
+      || user.id === currentAdmin?.uid
+      || String(user.email || "").toLowerCase()
+        === currentAdmin?.email?.toLowerCase();
+  };
+  const customerCount = data.users.filter(
+    (user) => !isAdminProfile(user) && !isOperatorRole(user.role),
+  ).length;
+  const operatorCount = data.users.filter(
+    (user) => !isAdminProfile(user) && isOperatorRole(user.role),
+  ).length;
   const cards = [
     ["Revenue", peso.format(earnings)],
     ["Tour packages", data.tourPackages.length],
     ["Bookings", data.bookings.length],
-    ["Users", data.users.length],
+    ["Customers", customerCount],
+    ["Operators", operatorCount],
   ];
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map(([label, value]) => (
           <article
             key={label}

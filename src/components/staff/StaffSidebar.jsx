@@ -19,13 +19,14 @@ const sectionRoutes = {
   Reviews: "reviews",
   Departures: "departures",
   "Booking Requests": "booking-requests",
+  "Booking History": "booking-history",
   "Modification Requests": "modification-requests",
   "Earnings & Reports": "earnings-reports",
 };
 
 const navigationGroups = {
   "Tour Packages": ["My Packages", "Reviews"],
-  "Booking Management": ["Booking Requests", "Modification Requests"],
+  "Booking Management": ["Booking Requests", "Booking History", "Modification Requests"],
 };
 
 const sectionIcons = {
@@ -35,6 +36,7 @@ const sectionIcons = {
   Reviews: RateReviewOutlinedIcon,
   Departures: CalendarMonthOutlinedIcon,
   "Booking Requests": BookOnlineOutlinedIcon,
+  "Booking History": BookOnlineOutlinedIcon,
   "Modification Requests": EditNoteOutlinedIcon,
   "Earnings & Reports": AnalyticsOutlinedIcon,
   "Booking Management": BookOnlineOutlinedIcon,

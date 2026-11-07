@@ -18,7 +18,18 @@ export function Sales({
     let rangeEnd;
     let chartBuckets;
 
-    if (period === "week") {
+    if (period === "day") {
+      rangeEnd = new Date(rangeStart);
+      rangeEnd.setDate(rangeEnd.getDate() + 1);
+      chartBuckets = [{
+        label: rangeStart.toLocaleDateString("en-PH", {
+          month: "short",
+          day: "numeric",
+        }),
+        matches: (bookingDate) => isSameDay(bookingDate, rangeStart),
+        value: 0,
+      }];
+    } else if (period === "week") {
       const day = rangeStart.getDay();
       rangeStart.setDate(rangeStart.getDate() - (day === 0 ? 6 : day - 1));
       rangeEnd = new Date(rangeStart);
@@ -107,7 +118,13 @@ export function Sales({
   );
   const max = Math.max(...sales.buckets.map((item) => item.value), 1);
   const periodLabel =
-    period === "week" ? "Weekly" : period === "year" ? "Yearly" : "Monthly";
+    period === "day"
+      ? "Daily"
+      : period === "week"
+        ? "Weekly"
+        : period === "year"
+          ? "Yearly"
+          : "Monthly";
   return (
     <section className="rounded-2xl border border-[#e3e9e3] bg-white p-6 shadow-sm">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -125,6 +142,7 @@ export function Sales({
               onChange={(event) => setPeriod(event.target.value)}
               className="mt-1 block rounded-lg border border-[#dfe7df] bg-white px-3 py-2 text-sm font-normal text-[#303630]"
             >
+              <option value="day">Daily</option>
               <option value="week">Weekly</option>
               <option value="month">Monthly</option>
               <option value="year">Yearly</option>

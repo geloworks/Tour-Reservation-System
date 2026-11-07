@@ -8,16 +8,15 @@ function HowItWorks() {
   return (
     <section id="how-it-works" className="bg-[#f1f0e9]">
       <div className="mx-auto grid max-w-360 gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[0.88fr_1.12fr] lg:items-center lg:gap-20 lg:px-14 lg:py-24">
-        <div className="relative min-h-75 overflow-hidden rounded-[5px] sm:min-h-100">
-          <img
-            src="https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1200&q=85"
-            alt="A peaceful mountain lake surrounded by green hills"
+        <div className="relative min-h-75 overflow-hidden rounded-[5px] bg-[#20231f] [container-type:size] sm:min-h-100">
+          <iframe
+            className="absolute left-1/2 top-1/2 h-[max(100cqh,56.25cqw)] w-[max(100cqw,177.78cqh)] -translate-x-1/2 -translate-y-1/2"
+            src="https://www.youtube-nocookie.com/embed/y5vX8ZqkHaY?autoplay=1&mute=1&loop=1&playlist=y5vX8ZqkHaY&controls=1&playsinline=1&rel=0&iv_load_policy=3&cc_load_policy=0"
+            title="Our Story"
             loading="lazy"
-            className="absolute inset-0 h-full w-full object-cover"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="autoplay; encrypted-media; picture-in-picture; web-share"
           />
-          <div className="absolute bottom-5 left-5 rounded-full bg-[#fcfaf6]/95 px-4 py-2 text-[11px] font-semibold text-[#445444]">
-            The best places don&apos;t make the guidebook.
-          </div>
         </div>
         <div>
           <div className="mb-4 text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">

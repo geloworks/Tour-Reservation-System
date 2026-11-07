@@ -26,7 +26,7 @@ export function getItinerarySchedule(stop) {
     && stop.endTime
     && hasValidItineraryTimeRange(stop.startTime, stop.endTime)
   ) {
-    return `${formatTime(stop.startTime)} – ${formatTime(stop.endTime)}`;
+    return `Starts ${formatTime(stop.startTime)} - Ends ${formatTime(stop.endTime)}`;
   }
   return stop.duration || [
     stop.hours ? `${stop.hours}h` : "",

@@ -38,7 +38,7 @@ const allowedOrigin = (origin, callback) => {
 
 app.use(cors({ origin: allowedOrigin }));
 app.use(createStripeWebhookRouter({ admin, db, stripe }));
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use(
   createPaymentRouter({
     admin,

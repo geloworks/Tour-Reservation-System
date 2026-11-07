@@ -243,6 +243,7 @@ function Admin() {
   const {
     createAdminPackage,
     updateAdminPackage,
+    setTourPackageArchived,
     addTourCategory,
     updateTourCategory,
     setTourCategoryActive,
@@ -337,6 +338,7 @@ function Admin() {
                     onUpdateCategory={updateTourCategory}
                     onSetCategoryActive={setTourCategoryActive}
                     onReviewPackage={reviewTourPackage}
+                    onSetPackageArchived={setTourPackageArchived}
                     onSetReviewVisibility={setReviewVisibility}
                     onDeleteReview={removeReview}
                     onResolveReviewReport={resolveReviewReport}

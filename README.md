@@ -54,6 +54,8 @@ VITE_FIREBASE_MEASUREMENT_ID=your-measurement-id
 
 `VITE_OPENTRIPMAP_API_KEY` is used for place search. The Firebase values configure the client SDK. `VITE_STRIPE_PUBLISHABLE_KEY` is used by Stripe.js and Elements. Leave `VITE_STRIPE_SERVER_URL` empty during local development; in production, set it to the deployed Express API base URL.
 
+The tour operator application accepts images for valid IDs and business permits. Images are compressed in the browser and saved as small inline attachments; the original image can be up to 5 MB.
+
 Create `server/.env` for local backend development:
 
 ```env
@@ -67,6 +69,7 @@ PORT=4242
 The server can load Firebase service-account credentials from `FIREBASE_SERVICE_ACCOUNT_PATH`, `FIREBASE_SERVICE_ACCOUNT_BASE64`, or `FIREBASE_SERVICE_ACCOUNT_JSON`. For local use, prefer a service-account file stored outside the repository. Configure the base64 or JSON form only in a secure server environment when appropriate.
 
 Never expose `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or Firebase service-account credentials to the browser or commit them to source control. `.env.local` and `server/.env` are ignored by Git. The `VITE_` prefix makes values available to frontend code; only use it for public client configuration.
+Do not store administrator or operator passwords in this README or other version-controlled files. Create and manage those accounts in Firebase Authentication and share credentials through a secure channel.
 
 ## Local development
 
@@ -82,10 +85,13 @@ In a second terminal, install and start the Express API:
 ```powershell
 cd server
 npm install
-npm run dev
+npm start
 ```
 
 The frontend is available at `http://localhost:5173`; the API defaults to `http://localhost:4242`. Vite proxies `/api` requests to the local API, so the browser can use the frontend origin. Forward port `5173` for browser access; the API port does not need to be publicly forwarded.
+Run `npm start` from the `server` directory, not the repository root. The root package starts the frontend with `npm run dev` and does not define an `npm start` script. Use `npm run dev` in `server` instead of `npm start` if you want Node's watch mode.
+
+The API requires valid Stripe keys and Firebase Admin service-account credentials in `server/.env` before it can start. Keep the service-account file outside the repository. When the API is running, visit `http://localhost:4242/`; it should return a JSON status response.
 
 If Vite reports that a forwarded host is not allowed, allow only that specific hostname in Vite's `server.allowedHosts` configuration rather than allowing every host.
 
@@ -95,6 +101,7 @@ If Vite reports that a forwarded host is not allowed, allow only that specific h
 - Schedule package departures and update their statuses in **Departures**.
 - Use **View customers** on a departure to see its eligible customer bookings. Completed departures remain in the archive and retain their customer lists.
 - Handle new booking requests and modification requests in their respective sections.
+- Approving a reschedule updates the package schedule; it does not automatically cancel or refund existing bookings.
 
 There is no separate **Pending Tours** page. Booking and departure management are available in the sections above.
 

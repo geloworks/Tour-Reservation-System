@@ -11,6 +11,7 @@ export function TourPackageManagement({
   packages,
   onReview,
   onEditTourPackage,
+  onSetPackageArchived,
   onDeleteTourPackage,
 }) {
   const [search, setSearch] = useState("");
@@ -42,6 +43,15 @@ export function TourPackageManagement({
     setUpdatingPackageId(tourPackage.id);
     try {
       await onReview(tourPackage, status);
+    } finally {
+      setUpdatingPackageId(null);
+    }
+  }
+
+  async function handleArchive(tourPackage, archived) {
+    setUpdatingPackageId(tourPackage.id);
+    try {
+      await onSetPackageArchived(tourPackage, archived);
     } finally {
       setUpdatingPackageId(null);
     }
@@ -192,7 +202,7 @@ export function TourPackageManagement({
                     {tourPackage.createdByName || "Operator"}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <p
                     className={`text-sm font-semibold ${
                       tourPackage.status === "Rejected"
@@ -222,6 +232,20 @@ export function TourPackageManagement({
                   >
                     Edit package
                   </button>
+                  {(["Active", "Archived"].includes(tourPackage.status) || !tourPackage.status) && (
+                    <button
+                      type="button"
+                      onClick={() => handleArchive(tourPackage, tourPackage.status === "Archived" ? false : true)}
+                      disabled={updatingPackageId === tourPackage.id}
+                      className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:opacity-50"
+                    >
+                      {updatingPackageId === tourPackage.id
+                        ? "Saving..."
+                        : tourPackage.status === "Archived"
+                          ? "Restore"
+                          : "Archive"}
+                    </button>
+                  )}
                   {["Active", "Archived"].includes(tourPackage.status) && (
                     <button
                       type="button"

@@ -88,30 +88,44 @@ function AllTrips({
   return (
     <section
       id="experiences"
-      className="mx-auto min-h-[65vh] max-w-360 scroll-mt-8 px-5 pb-20 pt-12 sm:px-8 sm:pb-24 sm:pt-16 lg:px-14"
+      className="min-h-[65vh] scroll-mt-8 pb-20 sm:pb-24"
     >
-      <div>
-        <div>
-          <Link
-            to="/"
-            className="mb-5 inline-flex items-center gap-2 text-[12px] font-semibold text-[#596b58] transition hover:text-[#315b47]"
-          >
-            <Icon name="arrowRight" size={15} className="rotate-180" />
-            Back home
-          </Link>
-          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
-            Find your elsewhere
-          </div>
-          <h1 className="font-serif text-4xl sm:text-[46px]">
-            Every trip, <span className="italic text-[#71866f]">one place.</span>
-          </h1>
-          <p className="mt-3 max-w-120 text-[14px] leading-6 text-[#7a7b75]">
-            Browse the full collection and find the one that feels like you.
-          </p>
+      <div className="relative isolate min-h-[250px] overflow-hidden bg-[#fcfaf6] sm:min-h-[280px]">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-cover bg-[center_58%] md:bg-center"
+          style={{ backgroundImage: "url(https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1600&q=85)" }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(252,250,246,0.76)_0%,rgba(252,250,246,0.68)_28%,rgba(252,250,246,0.48)_52%,rgba(252,250,246,0.24)_74%,rgba(252,250,246,0.06)_92%,transparent_100%)] md:bg-[linear-gradient(to_right,rgba(252,250,246,0.68)_0%,rgba(252,250,246,0.6)_24%,rgba(252,250,246,0.4)_44%,rgba(252,250,246,0.2)_62%,rgba(252,250,246,0.06)_76%,transparent_86%)]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent via-[#fcfaf6]/45 to-[#fcfaf6] md:h-24"
+        />
+          <div className="relative z-10 mx-auto flex min-h-[250px] w-full max-w-360 flex-col justify-center px-5 py-5 sm:min-h-[280px] sm:px-8 sm:py-8 lg:px-14">
+            <Link
+              to="/"
+              className="mb-5 inline-flex items-center gap-2 text-[12px] font-semibold text-[#294a36] [text-shadow:0_1px_9px_rgba(252,250,246,0.98)] transition hover:text-[#315b47] md:[text-shadow:0_1px_7px_rgba(252,250,246,0.78)]"
+            >
+              <Icon name="arrowRight" size={15} className="rotate-180" />
+              Back home
+            </Link>
+            <div className="mb-3 text-[10px] font-semibold uppercase tracking-[2px] text-[#3d5941] [text-shadow:0_1px_9px_rgba(252,250,246,0.98)] md:[text-shadow:0_1px_7px_rgba(252,250,246,0.78)]">
+              Find your elsewhere
+            </div>
+            <h1 className="font-serif text-4xl text-[#20231f] [text-shadow:0_1px_10px_rgba(252,250,246,0.98)] sm:text-[46px] md:[text-shadow:0_1px_8px_rgba(252,250,246,0.78)]">
+              Every trip, <span className="italic text-[#496149]">one place.</span>
+            </h1>
+            <p className="mt-3 max-w-120 text-[14px] leading-6 text-[#414640] [text-shadow:0_1px_9px_rgba(252,250,246,0.98)] md:[text-shadow:0_1px_7px_rgba(252,250,246,0.78)]">
+              Browse the full collection and find the one that feels like you.
+            </p>
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-[#e4e2db] bg-white p-4 sm:p-5">
+      <div className="mx-auto mt-8 max-w-360 px-5 sm:mt-10 sm:px-8 lg:mt-12 lg:px-14">
+        <div className="rounded-2xl border border-[#e4e2db] bg-white p-4 sm:p-5">
         <div className="flex flex-col gap-4">
           <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-[#e4e2db] bg-[#fcfaf6] px-4">
             <Icon name="search" size={17} className="shrink-0 text-[#71866f]" />
@@ -183,7 +197,7 @@ function AllTrips({
                   placeholder="Max"
                   className="h-11 min-w-0 w-1/2 rounded-xl border border-[#e4e2db] bg-[#fcfaf6] px-3 text-sm font-normal text-[#20231f] outline-none focus:border-[#66816c]"
                 />
-              </div>
+                </div>
             </div>
           </div>
           {invalidPriceRange && (
@@ -270,6 +284,7 @@ function AllTrips({
           </button>
         </div>
       )}
+      </div>
     </section>
   );
 }

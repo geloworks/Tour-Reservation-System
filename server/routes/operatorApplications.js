@@ -7,9 +7,65 @@ const MAX_LENGTHS = {
   experience: 120,
   description: 2000,
 };
+const DOCUMENT_RULES = {
+  validIdDocument: {
+    folder: "valid-id",
+    maxBytes: 1 * 1024 * 1024,
+    label: "a valid ID image",
+  },
+  businessPermitDocument: {
+    folder: "business-permit",
+    maxBytes: 1 * 1024 * 1024,
+    label: "a business permit image",
+  },
+};
+const MAX_INLINE_DOCUMENT_URL_LENGTH = 140000;
 
 function cleanText(value, maxLength) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
+function isAllowedDocumentType(documentType, type) {
+  const normalizedType = String(type || "").toLowerCase();
+  return ["validIdDocument", "businessPermitDocument"].includes(documentType)
+    && normalizedType.startsWith("image/");
+}
+
+function parseInlineDocumentUrl(url) {
+  if (!url || url.length > MAX_INLINE_DOCUMENT_URL_LENGTH) return null;
+  const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(url);
+  if (!match) return null;
+  return {
+    mimeType: match[1].toLowerCase(),
+    size: Buffer.from(match[2], "base64").length,
+  };
+}
+
+function cleanDocument(value, userId, documentType) {
+  const rule = DOCUMENT_RULES[documentType];
+  if (!rule || !value || typeof value !== "object" || Array.isArray(value)) return null;
+
+  const name = cleanText(value.name, 160);
+  const path = cleanText(value.path, 512);
+  const type = cleanText(value.type, 120).toLowerCase();
+  const url = typeof value.url === "string" ? value.url.trim() : "";
+  const size = Number(value.size);
+  const inlineDocument = parseInlineDocumentUrl(url);
+  if (
+    !name
+    || !path.startsWith(`operatorApplications/${userId}/${rule.folder}/`)
+    || !inlineDocument
+    || inlineDocument.mimeType !== type
+    || inlineDocument.size !== size
+    || !Number.isFinite(size)
+    || size <= 0
+    || size >= rule.maxBytes
+    || !isAllowedDocumentType(documentType, type)
+  ) {
+    return null;
+  }
+
+  return { name, path, size, type, url };
 }
 
 function normalizeRole(role) {
@@ -106,23 +162,34 @@ function createOperatorApplicationsRouter({
     "/api/operator-applications",
     verifyFirebaseUser,
     async (request, response) => {
+      const userId = request.firebaseUser.uid;
       const application = Object.fromEntries(
         Object.entries(MAX_LENGTHS).map(([field, maxLength]) => [
           field,
           cleanText(request.body?.[field], maxLength),
         ]),
       );
+      const documents = Object.fromEntries(
+        Object.keys(DOCUMENT_RULES).map((field) => [
+          field,
+          cleanDocument(request.body?.[field], userId, field),
+        ]),
+      );
       const missingField = Object.keys(MAX_LENGTHS).find(
         (field) => !application[field],
       );
-      if (missingField) {
+      const missingDocumentField = Object.keys(DOCUMENT_RULES).find(
+        (field) => !documents[field],
+      );
+      if (missingField || missingDocumentField) {
         return response.status(400).json({
-          error: `Please provide ${missingField.replace(/([A-Z])/g, " $1").toLowerCase()}.`,
+          error: missingField
+            ? `Please provide ${missingField.replace(/([A-Z])/g, " $1").toLowerCase()}.`
+            : `Please upload ${DOCUMENT_RULES[missingDocumentField].label}.`,
         });
       }
 
       try {
-        const userId = request.firebaseUser.uid;
         const userReference = db.collection("users").doc(userId);
         const applicationReference = db
           .collection("operatorApplications")
@@ -159,6 +226,7 @@ function createOperatorApplicationsRouter({
             ),
             email: request.firebaseUser.email || userSnapshot.data().email || "",
             ...application,
+            ...documents,
             status: "Pending",
             submittedAt: admin.firestore.FieldValue.serverTimestamp(),
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -223,6 +291,78 @@ function createOperatorApplicationsRouter({
       } catch (error) {
         console.error("Unable to load tour operator applications:", error);
         return response.status(500).json({ error: "Unable to load applications." });
+      }
+    },
+  );
+
+  router.patch(
+    "/api/operator-applications/documents",
+    verifyFirebaseUser,
+    async (request, response) => {
+      const userId = request.firebaseUser.uid;
+      const documents = Object.fromEntries(
+        Object.keys(DOCUMENT_RULES).map((field) => [
+          field,
+          cleanDocument(request.body?.[field], userId, field),
+        ]),
+      );
+      const missingDocumentField = Object.keys(DOCUMENT_RULES).find(
+        (field) => !documents[field],
+      );
+      if (missingDocumentField) {
+        return response.status(400).json({
+          error: `Please upload ${DOCUMENT_RULES[missingDocumentField].label}.`,
+        });
+      }
+
+      try {
+        const userReference = db.collection("users").doc(userId);
+        const applicationReference = db
+          .collection("operatorApplications")
+          .doc(userId);
+        const activityReference = db.collection("activities").doc();
+        await db.runTransaction(async (transaction) => {
+          const [userSnapshot, applicationSnapshot] = await Promise.all([
+            transaction.get(userReference),
+            transaction.get(applicationReference),
+          ]);
+          if (!userSnapshot.exists || !applicationSnapshot.exists) {
+            throw Object.assign(new Error("Your operator application could not be found."), {
+              statusCode: 404,
+            });
+          }
+          if (applicationSnapshot.data()?.status !== "Pending") {
+            throw Object.assign(new Error("Only a pending application can update its attachments."), {
+              statusCode: 409,
+            });
+          }
+
+          transaction.update(applicationReference, {
+            ...documents,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          transaction.create(activityReference, {
+            userId,
+            userName:
+              request.firebaseUser.name
+              || userSnapshot.data().name
+              || request.firebaseUser.email
+              || "Unknown user",
+            userEmail:
+              request.firebaseUser.email || userSnapshot.data().email || "",
+            type: "operator_application_documents_updated",
+            description: "Updated the attachments for a tour operator application.",
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        });
+
+        return response.json({ status: "Pending", updated: true });
+      } catch (error) {
+        if (error.statusCode) {
+          return response.status(error.statusCode).json({ error: error.message });
+        }
+        console.error("Unable to update operator application documents:", error);
+        return response.status(500).json({ error: "Unable to update your attachments." });
       }
     },
   );

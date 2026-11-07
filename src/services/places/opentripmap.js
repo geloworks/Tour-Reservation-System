@@ -98,3 +98,21 @@ export async function getPlaceDetails(xid) {
 
   return response.json();
 }
+
+export function getPlaceImageUrl(placeDetails) {
+  const candidate = placeDetails?.preview?.source
+    || placeDetails?.preview?.url
+    || placeDetails?.image
+    || "";
+
+  if (typeof candidate !== "string" || !candidate.trim()) return "";
+
+  try {
+    const imageUrl = new URL(candidate.trim());
+    return ["http:", "https:"].includes(imageUrl.protocol)
+      ? imageUrl.toString()
+      : "";
+  } catch {
+    return "";
+  }
+}

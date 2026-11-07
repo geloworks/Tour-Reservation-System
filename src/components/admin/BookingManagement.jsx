@@ -66,8 +66,7 @@ export function ScheduleOversight({
       String(first.date || "").localeCompare(String(second.date || "")),
     );
   const departureChangeRequests = packages.filter(
-    (tourPackage) =>
-      tourPackage.departureChangeRequest?.status === "Requested",
+    (tourPackage) => tourPackage.departureChangeRequest?.status === "Requested",
   );
 
   const upcoming = schedules.filter(
@@ -134,7 +133,7 @@ export function ScheduleOversight({
   return (
     <div className="space-y-6">
       <p className="text-sm text-[#718078]">
-        Operators manage departure statuses. Review operator cancellation and reschedule requests below.
+        Operators manage departure statuses. Review operator reschedule requests below.
       </p>
       <Panel title={`Operator departure change requests (${departureChangeRequests.length})`}>
         {departureChangeRequests.length ? (
@@ -260,7 +259,7 @@ export function Bookings({ bookings }) {
       && (!departureFrom || (departureDate && departureDate >= departureFrom))
       && (!departureTo || (departureDate && departureDate <= departureTo))
     );
-  });
+  }).sort((first, second) => getBookingCreatedAt(second) - getBookingCreatedAt(first));
   const hasFilters = searchTerm
     || statusFilter
     || paymentStatusFilter
@@ -339,7 +338,7 @@ export function Bookings({ bookings }) {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-[#718078]" aria-live="polite">
             Showing {filteredBookings.length} of {bookings.length}{" "}
-            {bookings.length === 1 ? "booking" : "bookings"}
+            {bookings.length === 1 ? "booking" : "bookings"} · Newest first
           </p>
           {hasFilters && (
             <button
@@ -402,6 +401,14 @@ export function Bookings({ bookings }) {
       </Panel>
     </div>
   );
+}
+
+function getBookingCreatedAt(booking) {
+  for (const value of [booking.createdAt, booking.date, booking.paidAt]) {
+    const date = value?.toDate?.() || new Date(value || "");
+    if (!Number.isNaN(date.getTime())) return date.getTime();
+  }
+  return 0;
 }
 
 export function CancellationRefundMonitoring({

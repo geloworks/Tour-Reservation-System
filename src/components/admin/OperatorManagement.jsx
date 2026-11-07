@@ -5,6 +5,127 @@ import {
   isOperatorRole,
 } from "../../utils/adminUtils.js";
 
+function getApplicationDocumentUrl(document) {
+  if (typeof document === "string") return document;
+  return document?.url || document?.downloadURL || document?.downloadUrl || "";
+}
+
+function getApplicationDocumentName(document) {
+  if (typeof document === "object" && document?.name) return document.name;
+  return "Open attachment";
+}
+
+function getApplicationDocumentType(document) {
+  if (typeof document === "object" && document?.type) {
+    return String(document.type).toLowerCase();
+  }
+  const url = getApplicationDocumentUrl(document);
+  const dataType = /^data:([^;,]+)/i.exec(url)?.[1];
+  if (dataType) return dataType.toLowerCase();
+  const name = getApplicationDocumentName(document).toLowerCase();
+  if (name.endsWith(".pdf")) return "application/pdf";
+  if (name.endsWith(".doc")) return "application/msword";
+  if (name.endsWith(".docx")) {
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  }
+  if (/\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(name)) return "image/*";
+  return "";
+}
+
+function ApplicationDocumentPreview({ attachment, onClose }) {
+  const { label, document } = attachment;
+  const url = getApplicationDocumentUrl(document);
+  const name = getApplicationDocumentName(document);
+  const type = getApplicationDocumentType(document);
+  const isImage = type.startsWith("image/") || type === "image/*";
+  const isPdf = type === "application/pdf";
+
+  return (
+    <Modal title={`${label} preview`} onClose={onClose}>
+      <div className="mt-5 space-y-4">
+        <div className="flex min-h-72 items-center justify-center overflow-hidden rounded-2xl border border-[#e3e9e3] bg-[#eef3ee] p-3">
+          {isImage && url ? (
+            <img
+              src={url}
+              alt={name}
+              className="max-h-[65vh] max-w-full rounded-xl object-contain shadow-sm"
+            />
+          ) : isPdf && url ? (
+            <iframe
+              src={url}
+              title={`${label} - ${name}`}
+              className="h-[65vh] w-full rounded-xl bg-white"
+            />
+          ) : (
+            <div className="max-w-md text-center">
+              <p className="font-semibold text-[#394d3d]">
+                This file type cannot be previewed here.
+              </p>
+              <p className="mt-2 text-sm leading-6 text-[#686b64]">
+                Use the button below to open or download the original attachment.
+              </p>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 truncate text-sm text-[#718078]" title={name}>
+            {name}
+          </p>
+          {url && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              download={name}
+              className="rounded-full bg-[#315b47] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#244936]"
+            >
+              Open / download file
+            </a>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function ApplicationAttachment({ label, document, onPreview }) {
+  const url = getApplicationDocumentUrl(document);
+  const name = getApplicationDocumentName(document);
+  const type = getApplicationDocumentType(document);
+  const isImage = type.startsWith("image/") || type === "image/*";
+  const fileLabel = name.split(".").pop()?.toUpperCase();
+  return (
+    <div>
+      <dt className="text-xs font-semibold text-[#879289]">{label}</dt>
+      <dd className="mt-1">
+        {url ? (
+          <button
+            type="button"
+            onClick={() => onPreview({ label, document })}
+            aria-label={`Preview ${label}: ${name}`}
+            title={`Preview ${name}`}
+            className="block w-36 overflow-hidden rounded-lg border border-[#dfe7df] bg-white text-left shadow-sm transition hover:border-[#66816c] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
+          >
+            {isImage ? (
+              <img src={url} alt="" className="h-24 w-full bg-[#eef3ee] object-contain" />
+            ) : (
+              <span className="flex h-24 flex-col items-center justify-center gap-1 bg-[#eef3ee] text-[#315b47]">
+                <span aria-hidden="true" className="text-2xl font-semibold">▤</span>
+                <span className="text-[10px] font-bold uppercase">{fileLabel}</span>
+              </span>
+            )}
+            <span className="block truncate px-2 py-1.5 text-xs font-medium text-[#315b47]">
+              {name}
+            </span>
+          </button>
+        ) : (
+          <span className="text-[#a24a43]">Not received</span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
 
 
 export function Operators({
@@ -139,6 +260,7 @@ export function OperatorApplications({
 }) {
   const pending = applications.filter((item) => item.status === "Pending");
   const reviewed = applications.filter((item) => item.status !== "Pending");
+  const [previewAttachment, setPreviewAttachment] = useState(null);
 
   function formatDate(timestamp) {
     const date = timestamp?.toDate?.() || (timestamp ? new Date(timestamp) : null);
@@ -196,6 +318,16 @@ export function OperatorApplications({
                       {application.description || "—"}
                     </dd>
                   </div>
+                  <ApplicationAttachment
+                    label="Valid ID"
+                    document={application.validIdDocument}
+                    onPreview={setPreviewAttachment}
+                  />
+                  <ApplicationAttachment
+                    label="Business permit"
+                    document={application.businessPermitDocument}
+                    onPreview={setPreviewAttachment}
+                  />
                 </dl>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
@@ -227,28 +359,48 @@ export function OperatorApplications({
         {reviewed.length ? (
           <div className="divide-y divide-[#edf0eb]">
             {reviewed.map((application) => (
-              <div key={application.id} className="flex flex-col justify-between gap-2 p-5 sm:flex-row">
-                <div>
-                  <p className="font-semibold">{application.businessName}</p>
-                  <p className="mt-1 text-sm text-[#718078]">
-                    {application.applicantName || "Traveler"} · {application.email}
-                  </p>
+              <article key={application.id} className="space-y-4 p-5">
+                <div className="flex flex-col justify-between gap-2 sm:flex-row">
+                  <div>
+                    <p className="font-semibold">{application.businessName}</p>
+                    <p className="mt-1 text-sm text-[#718078]">
+                      {application.applicantName || "Traveler"} · {application.email}
+                    </p>
+                  </div>
+                  <div className="text-sm sm:text-right">
+                    <p className={application.status === "Approved" ? "font-semibold text-[#315b47]" : "font-semibold text-[#a24a43]"}>
+                      {application.status}
+                    </p>
+                    <p className="mt-1 text-xs text-[#879289]">
+                      Reviewed {formatDate(application.reviewedAt)}
+                    </p>
+                  </div>
                 </div>
-                <div className="text-sm sm:text-right">
-                  <p className={application.status === "Approved" ? "font-semibold text-[#315b47]" : "font-semibold text-[#a24a43]"}>
-                    {application.status}
-                  </p>
-                  <p className="mt-1 text-xs text-[#879289]">
-                    Reviewed {formatDate(application.reviewedAt)}
-                  </p>
-                </div>
-              </div>
+                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                  <ApplicationAttachment
+                    label="Valid ID"
+                    document={application.validIdDocument}
+                    onPreview={setPreviewAttachment}
+                  />
+                  <ApplicationAttachment
+                    label="Business permit"
+                    document={application.businessPermitDocument}
+                    onPreview={setPreviewAttachment}
+                  />
+                </dl>
+              </article>
             ))}
           </div>
         ) : (
           <Empty message="Reviewed applications will appear here." />
         )}
       </Panel>
+      {previewAttachment && (
+        <ApplicationDocumentPreview
+          attachment={previewAttachment}
+          onClose={() => setPreviewAttachment(null)}
+        />
+      )}
     </div>
   );
 }

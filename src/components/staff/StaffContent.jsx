@@ -287,6 +287,11 @@ export function StaffDepartures({
         && !["refunded", "partially refunded"].includes(paymentStatus);
     });
   }
+  function getPackageBookings(packageId) {
+    return bookings.filter(
+      (booking) => booking.packageId === packageId || booking.tourId === packageId,
+    );
+  }
   const [today] = useState(() => {
     const now = new Date();
     return [
@@ -342,7 +347,9 @@ export function StaffDepartures({
     }
     return rows;
   }).sort((first, second) =>
-    String(second.date || "").localeCompare(String(first.date || "")),
+    (activityDate(second.completedAt || second.date)?.getTime() || 0)
+    - (activityDate(first.completedAt || first.date)?.getTime() || 0)
+    || String(second.date || "").localeCompare(String(first.date || "")),
   );
 
   async function saveDepartureChanges(
@@ -451,13 +458,14 @@ export function StaffDepartures({
                 const date = draftDates[tourPackage.id] ?? savedDate;
                 const departureBookings = getDepartureBookings(
                   tourPackage.id,
-                  date,
+                  savedDate,
                 );
                 const bookingCount = departureBookings.length;
+                const packageBookingCount = getPackageBookings(tourPackage.id).length;
                 const hasChanged = date !== savedDate;
                 const cancelledDeparture =
                   tourPackage.scheduleStatus === "Cancelled";
-                const locked = bookingCount > 0 && !cancelledDeparture;
+                const locked = packageBookingCount > 0 && !cancelledDeparture;
                 const unavailable =
                   ["Archived", "Rejected"].includes(tourPackage.status)
                   || (tourPackage.status === "Cancelled" && !cancelledDeparture);
@@ -468,11 +476,13 @@ export function StaffDepartures({
                 const status = draftStatuses[tourPackage.id] ?? currentStatus;
                 const hasStatusChanged = status !== currentStatus;
                 const hasChanges = hasChanged || hasStatusChanged;
+                const departureChangePending =
+                  tourPackage.departureChangeRequest?.status === "Requested";
                 const statusLocked = unavailable
                   || !date
                   || currentStatus === "Cancelled"
                   || currentStatus === "Completed"
-                  || tourPackage.departureChangeRequest?.status === "Requested";
+                  || departureChangePending;
                 const hasInvalidChange =
                   (hasChanged && (unavailable || locked))
                   || (hasStatusChanged && statusLocked);
@@ -544,7 +554,7 @@ export function StaffDepartures({
                           setCustomerListDeparture({
                             packageId: tourPackage.id,
                             packageName: tourPackage.name || "Tour package",
-                            date,
+                            date: savedDate,
                           })
                         }
                         disabled={!bookingCount}
@@ -586,21 +596,23 @@ export function StaffDepartures({
                           </button>
                         )}
                         {savedDate && !unavailable && !cancelledDeparture && (
-                          <button
-                            type="button"
-                            disabled={saving || tourPackage.departureChangeRequest?.status === "Requested"}
-                            onClick={() => {
-                              setRequestReason("");
-                              setProposedDate("");
-                              setRequestError("");
-                              setRequestingPackage(tourPackage);
-                            }}
-                            className="rounded-lg border border-[#e8c8c3] px-3 py-2 text-xs font-semibold text-[#a24a43] disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            {tourPackage.departureChangeRequest?.status === "Requested"
-                              ? "Request pending"
-                              : "Request reschedule"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={saving || departureChangePending}
+                              onClick={() => {
+                                setRequestReason("");
+                                setProposedDate("");
+                                setRequestError("");
+                                setRequestingPackage(tourPackage);
+                              }}
+                              className="rounded-lg border border-[#dfe7df] px-3 py-2 text-xs font-semibold text-[#315b47] disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              {tourPackage.departureChangeRequest?.status === "Requested"
+                                ? "Request pending"
+                                : "Request reschedule"}
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -837,7 +849,9 @@ export function StaffDepartures({
                 disabled={isSubmittingRequest}
                 className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {isSubmittingRequest ? "Submitting..." : "Submit request"}
+                {isSubmittingRequest
+                  ? "Submitting..."
+                  : "Submit request"}
               </button>
             </div>
           </form>
@@ -1384,6 +1398,155 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
         </form>
       </section>
     </div>
+  );
+}
+
+export function StaffBookingHistory({ packages, bookings, user }) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [packageFilter, setPackageFilter] = useState("");
+  const operatorPackages = packages.filter(
+    (tourPackage) =>
+      tourPackage.createdBy === user.uid
+      || tourPackage.assignedOperatorId === user.uid,
+  );
+  const packageNames = new Map(
+    operatorPackages.map((tourPackage) => [
+      tourPackage.id,
+      tourPackage.name || "Tour package",
+    ]),
+  );
+  const packageIds = new Set(packageNames.keys());
+  const operatorBookings = bookings.filter((booking) =>
+    packageIds.has(booking.packageId || booking.tourId),
+  );
+  const statuses = [...new Set(
+    operatorBookings.map((booking) => booking.status || "Pending"),
+  )].sort((first, second) => first.localeCompare(second));
+  const searchQuery = searchTerm.trim().toLowerCase();
+  const filteredBookings = operatorBookings
+    .filter((booking) => {
+      const packageId = booking.packageId || booking.tourId;
+      const searchableText = [
+        booking.id,
+        booking.customerName,
+        booking.customerEmail,
+        packageNames.get(packageId),
+      ].filter(Boolean).join(" ").toLowerCase();
+      return (
+        (!searchQuery || searchableText.includes(searchQuery))
+        && (!statusFilter || (booking.status || "Pending") === statusFilter)
+        && (!packageFilter || packageId === packageFilter)
+      );
+    })
+    .slice()
+    .sort((first, second) =>
+      (activityDate(second.createdAt)?.getTime() || 0)
+      - (activityDate(first.createdAt)?.getTime() || 0),
+    );
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
+      <div className="border-b border-[#edf0eb] p-5 sm:p-6">
+        <h2 className="text-base font-semibold">
+          Booking history ({filteredBookings.length})
+        </h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <label className="text-xs font-semibold text-[#59675e]">
+            Search bookings
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Customer, email, package, or ID"
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            />
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Booking status
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            >
+              <option value="">All statuses</option>
+              {statuses.map((status) => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-[#59675e]">
+            Tour package
+            <select
+              value={packageFilter}
+              onChange={(event) => setPackageFilter(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 text-sm font-normal text-[#26352c] outline-none focus:border-[#315b47]"
+            >
+              <option value="">All your packages</option>
+              {[...operatorPackages]
+                .sort((first, second) =>
+                  String(first.name || "").localeCompare(String(second.name || "")),
+                )
+                .map((tourPackage) => (
+                  <option key={tourPackage.id} value={tourPackage.id}>
+                    {tourPackage.name || "Tour package"}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      {filteredBookings.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-240 text-left text-sm">
+            <thead>
+              <tr className="border-b text-[10px] uppercase tracking-wider text-[#9aa69c]">
+                <th className="px-5 py-3">Customer</th>
+                <th className="px-5 py-3">Tour package</th>
+                <th className="px-5 py-3">Departure</th>
+                <th className="px-5 py-3">Guests</th>
+                <th className="px-5 py-3">Amount</th>
+                <th className="px-5 py-3">Payment</th>
+                <th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3">Booked</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredBookings.map((booking) => {
+                const bookedAt = activityDate(booking.createdAt);
+                return (
+                  <tr key={booking.id} className="border-b border-[#edf0eb] last:border-0">
+                    <td className="px-5 py-4">
+                      <p className="font-semibold">{booking.customerName || "Customer"}</p>
+                      <p className="text-xs text-[#718078]">{booking.customerEmail || "—"}</p>
+                    </td>
+                    <td className="px-5 py-4">
+                      {packageNames.get(booking.packageId || booking.tourId)}
+                    </td>
+                    <td className="px-5 py-4">{booking.tourDate || "—"}</td>
+                    <td className="px-5 py-4">{booking.guests || 1}</td>
+                    <td className="px-5 py-4 font-semibold">
+                      {peso.format(Number(booking.amount || 0))}
+                    </td>
+                    <td className="px-5 py-4">{booking.paymentStatus || "Unpaid"}</td>
+                    <td className="px-5 py-4">{booking.status || "Pending"}</td>
+                    <td className="px-5 py-4">
+                      {bookedAt ? bookedAt.toLocaleDateString() : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="px-6 py-12 text-center text-sm text-[#7a7b75]">
+          {operatorBookings.length
+            ? "No bookings match your search or filters."
+            : "Bookings for your tour packages will appear here."}
+        </p>
+      )}
+    </section>
   );
 }
 

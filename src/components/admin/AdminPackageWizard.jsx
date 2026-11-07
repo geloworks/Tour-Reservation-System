@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   getNearbyPlaces,
+  getPlaceDetails,
+  getPlaceImageUrl,
   searchPlacesByName,
 } from "../../services/places/opentripmap.js";
 import { getUserDisplayName } from "../../utils/adminUtils.js";
@@ -19,6 +21,9 @@ const POLICIES = {
 const EMPTY_STOP = {
   day: "1",
   landmark: "",
+  placeXid: "",
+  image: "",
+  imageSource: "",
   startTime: "",
   endTime: "",
   duration: "",
@@ -38,12 +43,17 @@ function getSelectedPlace(packageData) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   const name = packageData.placeName
     || String(packageData.place || packageData.name || "").split(",")[0].trim();
+  const placeId = packageData.placeId || `${name}:${lat}:${lng}`;
+  const placeXid = packageData.placeXid
+    || packageData.xid
+    || (/^[A-Za-z]\d+$/.test(String(placeId)) ? placeId : "");
   return {
     name,
     country: packageData.country || "",
     lat,
     lng,
-    placeId: packageData.placeId || `${name}:${lat}:${lng}`,
+    placeId,
+    placeXid,
   };
 }
 
@@ -184,8 +194,9 @@ function PlaceAutocomplete({ label, value, onChange, required = false }) {
                       lat: Number(place.point.lat),
                       lng: Number(place.point.lon),
                     };
+                    selected.placeXid = place.xid || "";
                     selected.placeId =
-                      place.xid
+                      selected.placeXid
                       || place.geonameId
                       || place.id
                       || `${selected.name}:${selected.lat}:${selected.lng}`;
@@ -301,6 +312,9 @@ export default function AdminPackageWizard({
       ? initialPackage.itineraries.map((stop) => ({
           day: String(stop.day ?? "1"),
           landmark: stop.landmark || "",
+          placeXid: stop.placeXid || stop.xid || "",
+          image: stop.image || "",
+          imageSource: stop.imageSource || "",
           startTime: stop.startTime || "",
           endTime: stop.endTime || "",
           duration: stop.duration || "",
@@ -354,9 +368,16 @@ export default function AdminPackageWizard({
   const [capacity, setCapacity] = useState(String(initialPackage?.capacity ?? ""));
   const [coverImage, setCoverImage] = useState(
     initialPackage?.image
-      ? { src: initialPackage.image, name: "Current cover image" }
+      ? {
+          src: initialPackage.image,
+          name: "Current cover image",
+          source: initialPackage.imageSource || "",
+          isAutomatic: Boolean(initialPackage.imageSource),
+        }
       : null,
   );
+  const [autoCoverImage, setAutoCoverImage] = useState(null);
+  const [autoCoverImageStatus, setAutoCoverImageStatus] = useState("idle");
   const [gallery, setGallery] = useState(
     (initialPackage?.gallery || []).map((image, index) => ({
       src: image.src || image,
@@ -390,6 +411,7 @@ export default function AdminPackageWizard({
   }
   const placeLatitude = Number.isFinite(place?.lat) ? place.lat : null;
   const placeLongitude = Number.isFinite(place?.lng) ? place.lng : null;
+  const placeXid = place?.placeXid || place?.xid || "";
   const hasPlaceCoordinates =
     placeLatitude !== null && placeLongitude !== null;
   const placeLocationKey = hasPlaceCoordinates
@@ -463,12 +485,97 @@ export default function AdminPackageWizard({
     };
   }, [hasPlaceCoordinates, placeLatitude, placeLongitude]);
 
+  useEffect(() => {
+    if (!placeXid) {
+      setAutoCoverImage(null);
+      setAutoCoverImageStatus("idle");
+      return undefined;
+    }
+
+    let isCurrent = true;
+    setAutoCoverImage(null);
+    setAutoCoverImageStatus("loading");
+    getPlaceDetails(placeXid)
+      .then((details) => {
+        if (!isCurrent) return;
+        const image = getPlaceImageUrl(details);
+        setAutoCoverImage(image
+          ? {
+              src: image,
+              name: `${place.name} destination photo`,
+              source: image,
+              isAutomatic: true,
+            }
+          : null);
+        setAutoCoverImageStatus(image ? "loaded" : "empty");
+      })
+      .catch((imageLoadError) => {
+        console.error("Unable to load destination photo:", imageLoadError);
+        if (isCurrent) {
+          setAutoCoverImage(null);
+          setAutoCoverImageStatus("error");
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [place?.name, placeXid]);
+
   function updateStop(index, field, value) {
     setItineraries((current) =>
       current.map((stop, stopIndex) =>
         stopIndex === index ? { ...stop, [field]: value } : stop,
       ),
     );
+  }
+
+  function updateLandmark(index, value) {
+    setItineraries((current) =>
+      current.map((stop, stopIndex) =>
+        stopIndex === index
+          ? {
+              ...stop,
+              landmark: value,
+              placeXid: "",
+              image: "",
+              imageSource: "",
+            }
+          : stop,
+      ),
+    );
+  }
+
+  async function selectLandmarkSuggestion(index, item) {
+    const placeXid = item.xid || "";
+    updateStop(index, "landmark", item.name);
+    updateStop(index, "placeXid", placeXid);
+    updateStop(index, "image", "");
+    updateStop(index, "imageSource", "");
+    setActiveLandmarkIndex(null);
+
+    if (!placeXid) return;
+
+    try {
+      const details = await getPlaceDetails(placeXid);
+      const image = getPlaceImageUrl(details);
+      if (!image) return;
+      setItineraries((current) =>
+        current.map((stop, stopIndex) =>
+          stopIndex === index && stop.placeXid === placeXid
+            ? { ...stop, image, imageSource: image }
+            : stop,
+        ),
+      );
+    } catch (imageLoadError) {
+      console.error("Unable to load itinerary photo:", imageLoadError);
+    }
+  }
+
+  function handlePlaceChange(nextPlace) {
+    setPlace(nextPlace);
+    setError("");
+    if (coverImage?.isAutomatic) setCoverImage(null);
   }
 
   function getLandmarkSuggestions(landmark) {
@@ -534,7 +641,7 @@ export default function AdminPackageWizard({
       if (pricePreview <= 0) return "The selected prices and discount must leave a positive package price.";
     }
     if (step === 4) {
-      if (!coverImage) return "Upload a cover image.";
+      if (!coverImage && !autoCoverImage) return "Choose a cover image or select a place with a destination photo.";
       if (!meetingPoint.trim()) return "Enter a meeting point.";
     }
     return "";
@@ -567,6 +674,7 @@ export default function AdminPackageWizard({
       discountType === "percent"
         ? subtotal * (1 - Math.min(discount, 100) / 100)
         : subtotal - discount;
+    const selectedCoverImage = coverImage || autoCoverImage;
 
     setSaving(true);
     setError("");
@@ -577,6 +685,7 @@ export default function AdminPackageWizard({
         placeName: place.name,
         country: place.country,
         placeId: place.placeId,
+        placeXid,
         latitude: place.lat,
         longitude: place.lng,
         lat: place.lat,
@@ -597,6 +706,9 @@ export default function AdminPackageWizard({
         itineraries: itineraries.map((stop) => ({
           day: Number(stop.day),
           landmark: stop.landmark.trim(),
+          ...(stop.placeXid ? { placeXid: stop.placeXid } : {}),
+          ...(stop.image ? { image: stop.image } : {}),
+          ...(stop.imageSource ? { imageSource: stop.imageSource } : {}),
           startTime: stop.startTime,
           endTime: stop.endTime,
           duration: stop.startTime && stop.endTime ? "" : stop.duration.trim(),
@@ -623,8 +735,9 @@ export default function AdminPackageWizard({
         },
         price: Math.max(0, price),
         capacity: Number(capacity),
-        image: coverImage.src,
+        image: selectedCoverImage?.src || "",
         imageAlt: name.trim(),
+        imageSource: selectedCoverImage?.source || "",
         gallery: gallery.map((item) => ({
           src: item.src,
           alt: name.trim(),
@@ -684,7 +797,7 @@ export default function AdminPackageWizard({
                 Package name*
                 <input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required className={inputClass} />
               </label>
-              <PlaceAutocomplete label="Place" value={place} onChange={setPlace} required />
+              <PlaceAutocomplete label="Place" value={place} onChange={handlePlaceChange} required />
               <label className={labelClass}>
                 Category*
                 <select value={category} onChange={(event) => setCategory(event.target.value)} required className={inputClass}>
@@ -735,7 +848,7 @@ export default function AdminPackageWizard({
                       <input
                         value={stop.landmark}
                         onFocus={() => setActiveLandmarkIndex(index)}
-                        onChange={(event) => updateStop(index, "landmark", event.target.value)}
+                         onChange={(event) => updateLandmark(index, event.target.value)}
                         onBlur={() => window.setTimeout(() => setActiveLandmarkIndex(null), 150)}
                         maxLength={120}
                         autoComplete="off"
@@ -750,10 +863,7 @@ export default function AdminPackageWizard({
                             key={item.xid || `${item.name}-${suggestionIndex}`}
                             type="button"
                             onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                              updateStop(index, "landmark", item.name);
-                              setActiveLandmarkIndex(null);
-                            }}
+                             onClick={() => selectLandmarkSuggestion(index, item)}
                             className="block w-full rounded-md px-3 py-2 text-left text-xs text-[#26352c] hover:bg-[#f2f6f1]"
                           >
                             <span className="block font-medium">{item.name}</span>
@@ -784,6 +894,12 @@ export default function AdminPackageWizard({
                         ? `Nearby landmark suggestions around ${place.name}.`
                         : "Select a package place to get nearby landmark suggestions."}
                     </span>
+                    {stop.image && (
+                      <div className="mt-2 flex items-center gap-2 rounded-lg bg-[#f5f8f4] p-2">
+                        <img src={stop.image} alt={`${stop.landmark} preview`} className="h-12 w-16 rounded-md object-cover" loading="lazy" />
+                        <span className="text-[10px] font-normal text-[#718078]">Photo pulled for this itinerary stop.</span>
+                      </div>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <label className={labelClass}>Start time
@@ -880,7 +996,9 @@ export default function AdminPackageWizard({
                 <div>
                   <label className={labelClass}>Cover image*<span className="mt-1 block text-[11px] font-normal text-[#718078]">JPG, PNG, or WebP · Maximum file size: 5 MB</span></label>
                   <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => handleImageFiles(event, true)} className="mt-2 block w-full text-xs" />
-                  {coverImage && <div className="mt-3 overflow-hidden rounded-xl border border-[#e1e7e1]"><img src={coverImage.src} alt="Package cover preview" className="h-48 w-full object-cover" /><p className="p-2 text-xs text-[#718078]">{coverImage.name}</p></div>}
+                   {autoCoverImageStatus === "loading" && !coverImage && <p className="mt-3 text-xs text-[#718078]">Pulling a destination photo...</p>}
+                   {(coverImage || autoCoverImage) && <div className="mt-3 overflow-hidden rounded-xl border border-[#e1e7e1]"><img src={(coverImage || autoCoverImage).src} alt="Package cover preview" className="h-48 w-full object-cover" /><p className="p-2 text-xs text-[#718078]">{coverImage?.isAutomatic || (!coverImage && autoCoverImage) ? "Destination photo pulled from OpenTripMap" : coverImage.name}</p></div>}
+                   {autoCoverImageStatus === "error" && !coverImage && <p className="mt-3 text-xs text-[#a24a43]">The destination photo could not be pulled. You can upload a cover image instead.</p>}
                 </div>
                 <div>
                   <label className={labelClass}>Gallery images<span className="mt-1 block text-[11px] font-normal text-[#718078]">Up to {MAX_GALLERY_IMAGES} images · JPG, PNG, or WebP · Maximum file size: 5 MB each</span></label>

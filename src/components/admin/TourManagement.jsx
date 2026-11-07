@@ -16,6 +16,7 @@ export function Tours({
   onUpdateCategory,
   onSetCategoryActive,
   onReviewPackage,
+  onSetPackageArchived,
   reviews,
   reviewReports,
   onSetReviewVisibility,
@@ -57,6 +58,7 @@ export function Tours({
               packages={packages}
               onReview={onReviewPackage}
               onEditTourPackage={setEditingPackage}
+              onSetPackageArchived={onSetPackageArchived}
               onDeleteTourPackage={onDeleteTourPackage}
             />
           </section>

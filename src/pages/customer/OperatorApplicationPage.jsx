@@ -5,7 +5,12 @@ import { Link } from "react-router-dom";
 import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
 import { auth, db } from "../../services/firebase/firebase.js";
-import { submitOperatorApplication } from "../../services/operatorApplications.js";
+import {
+  prepareOperatorApplicationDocument,
+  submitOperatorApplication,
+  updateOperatorApplicationDocuments,
+  uploadOperatorApplicationDocument,
+} from "../../services/operatorApplications.js";
 
 const fields = [
   {
@@ -38,7 +43,10 @@ function OperatorApplicationPage() {
   const [user, setUser] = useState(undefined);
   const [profileState, setProfileState] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUpdatingDocuments, setIsUpdatingDocuments] = useState(false);
   const [error, setError] = useState("");
+  const [documentUpdateError, setDocumentUpdateError] = useState("");
+  const [documentsUpdated, setDocumentsUpdated] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
@@ -61,10 +69,30 @@ function OperatorApplicationPage() {
     );
   }, [user]);
 
+  async function uploadApplicationDocuments(form) {
+    const validIdFile = form.get("validIdDocument");
+    const businessPermitFile = form.get("businessPermitDocument");
+    const [preparedValidIdFile, preparedBusinessPermitFile] = await Promise.all([
+      prepareOperatorApplicationDocument(validIdFile, "validIdDocument"),
+      prepareOperatorApplicationDocument(
+        businessPermitFile,
+        "businessPermitDocument",
+      ),
+    ]);
+    const [validIdDocument, businessPermitDocument] = await Promise.all([
+      uploadOperatorApplicationDocument(user, preparedValidIdFile, "validIdDocument"),
+      uploadOperatorApplicationDocument(
+        user,
+        preparedBusinessPermitFile,
+        "businessPermitDocument",
+      ),
+    ]);
+    return { validIdDocument, businessPermitDocument };
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
-    setIsSubmitting(true);
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const application = Object.fromEntries(
@@ -73,7 +101,12 @@ function OperatorApplicationPage() {
     application.description = String(form.get("description") || "").trim();
 
     try {
-      await submitOperatorApplication(user, application);
+      setIsSubmitting(true);
+      const documents = await uploadApplicationDocuments(form);
+      await submitOperatorApplication(user, {
+        ...application,
+        ...documents,
+      });
       setSubmitted(true);
       formElement.reset();
     } catch (submitError) {
@@ -81,6 +114,29 @@ function OperatorApplicationPage() {
       setError(submitError.message || "We could not submit your application.");
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleDocumentUpdate(event) {
+    event.preventDefault();
+    setDocumentUpdateError("");
+    setDocumentsUpdated(false);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+
+    try {
+      setIsUpdatingDocuments(true);
+      const documents = await uploadApplicationDocuments(form);
+      await updateOperatorApplicationDocuments(user, documents);
+      setDocumentsUpdated(true);
+      formElement.reset();
+    } catch (updateError) {
+      console.error("Unable to update operator application attachments:", updateError);
+      setDocumentUpdateError(
+        updateError.message || "We could not update your attachments.",
+      );
+    } finally {
+      setIsUpdatingDocuments(false);
     }
   }
 
@@ -153,6 +209,63 @@ function OperatorApplicationPage() {
             <p className="mt-2 text-sm leading-6 text-[#686b64]">
               Your application has been sent to an administrator. We’ll update this status when a decision is made.
             </p>
+            <div className="mt-6 rounded-xl border border-[#e3e9e3] bg-[#fcfaf6] p-5">
+              <h3 className="font-semibold text-[#394d3d]">Add or replace attachments</h3>
+              <p className="mt-1 text-sm leading-6 text-[#686b64]">
+                If your application was submitted before the required files were added, upload them here so the administrator can review them.
+              </p>
+              <form onSubmit={handleDocumentUpdate} className="mt-5 space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-[#394d3d]">
+                    Valid ID image
+                    <input
+                      name="validIdDocument"
+                      type="file"
+                      accept="image/*"
+                      required
+                      className="mt-2 block w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm font-normal file:mr-3 file:rounded-full file:border-0 file:bg-[#e8f0e8] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#315b47]"
+                    />
+                    <span className="mt-1 block text-xs font-normal leading-5 text-[#7a7b75]">
+                      Images are compressed automatically. Original image must be 5 MB or smaller.
+                    </span>
+                  </label>
+                  <label className="block text-sm font-semibold text-[#394d3d]">
+                    Business permit image
+                    <input
+                      name="businessPermitDocument"
+                      type="file"
+                      accept="image/*"
+                      required
+                      className="mt-2 block w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm font-normal file:mr-3 file:rounded-full file:border-0 file:bg-[#e8f0e8] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#315b47]"
+                    />
+                    <span className="mt-1 block text-xs font-normal leading-5 text-[#7a7b75]">
+                      Upload an image of your business permit. Images are compressed automatically; the original must be 5 MB or smaller.
+                    </span>
+                  </label>
+                </div>
+                {documentsUpdated && (
+                  <p role="status" className="rounded-lg bg-[#edf5ee] px-3 py-2 text-sm text-[#315b47]">
+                    Attachments updated. The administrator can now open them from the host application.
+                  </p>
+                )}
+                {documentUpdateError && (
+                  <p role="alert" className="rounded-lg bg-[#fff0ec] px-3 py-2 text-sm text-[#a13e2b]">
+                    {documentUpdateError}
+                  </p>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={isUpdatingDocuments}
+                    aria-disabled={isUpdatingDocuments}
+                    aria-busy={isUpdatingDocuments}
+                    className="rounded-full bg-[#315b47] px-5 py-3 text-sm font-semibold text-white hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Save attachments
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         ) : submitted ? (
           <div className="mt-10 rounded-2xl border border-[#cfe2d2] bg-white p-6 sm:p-8" role="status">
@@ -180,6 +293,34 @@ function OperatorApplicationPage() {
                 </label>
               ))}
             </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <label className="block text-sm font-semibold text-[#394d3d]">
+                Valid ID image
+                <input
+                  name="validIdDocument"
+                  type="file"
+                  accept="image/*"
+                  required
+                  className="mt-2 block w-full rounded-xl border border-[#dfe7df] bg-[#fcfaf6] px-4 py-3 text-sm font-normal file:mr-3 file:rounded-full file:border-0 file:bg-[#e8f0e8] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#315b47]"
+                />
+                <span className="mt-1 block text-xs font-normal leading-5 text-[#7a7b75]">
+                  Images are compressed automatically. Original image must be 5 MB or smaller.
+                </span>
+              </label>
+              <label className="block text-sm font-semibold text-[#394d3d]">
+                Business permit image
+                <input
+                  name="businessPermitDocument"
+                  type="file"
+                  accept="image/*"
+                  required
+                  className="mt-2 block w-full rounded-xl border border-[#dfe7df] bg-[#fcfaf6] px-4 py-3 text-sm font-normal file:mr-3 file:rounded-full file:border-0 file:bg-[#e8f0e8] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#315b47]"
+                />
+                <span className="mt-1 block text-xs font-normal leading-5 text-[#7a7b75]">
+                  Upload an image of your business permit. Images are compressed automatically; the original must be 5 MB or smaller.
+                </span>
+              </label>
+            </div>
             <label className="block text-sm font-semibold text-[#394d3d]">
               Tell us about the tours you want to offer
               <textarea
@@ -203,9 +344,11 @@ function OperatorApplicationPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="rounded-full bg-[#315b47] px-6 py-3 text-sm font-semibold text-white hover:bg-[#244936] disabled:cursor-wait disabled:opacity-60"
+                aria-disabled={isSubmitting}
+                aria-busy={isSubmitting}
+                className="rounded-full bg-[#315b47] px-6 py-3 text-sm font-semibold text-white hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isSubmitting ? "Submitting..." : "Submit application"}
+                Submit application
               </button>
             </div>
           </form>

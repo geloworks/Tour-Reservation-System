@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../common/Icon.jsx";
 
 function Hero({ tours = [], isLoading = false }) {
@@ -7,8 +7,32 @@ function Hero({ tours = [], isLoading = false }) {
     [tours],
   );
   const [activeSlide, setActiveSlide] = useState(0);
+  const videoFrameRef = useRef(null);
   const slideIndex = slides.length ? activeSlide % slides.length : 0;
   const slide = slides[slideIndex];
+
+  function disableVideoCaptions() {
+    const videoWindow = videoFrameRef.current?.contentWindow;
+    if (!videoWindow) return;
+
+    ["captions", "cc"].forEach((module) => {
+      videoWindow.postMessage(
+        JSON.stringify({
+          event: "command",
+          func: "setOption",
+          args: [module, "track", {}],
+        }),
+        "https://www.youtube-nocookie.com",
+      );
+    });
+  }
+
+  function handleVideoLoad() {
+    disableVideoCaptions();
+    [100, 500, 1200].forEach((delay) => {
+      window.setTimeout(disableVideoCaptions, delay);
+    });
+  }
 
   useEffect(() => {
     if (slides.length < 2) return undefined;
@@ -36,20 +60,39 @@ function Hero({ tours = [], isLoading = false }) {
   }
 
   return (
-    <section className="mx-auto grid max-w-360 items-center gap-9 px-5 pb-16 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[0.88fr_1.12fr] lg:gap-10 lg:px-14 lg:pb-24 lg:pt-18">
-      <div className="relative z-10 pb-1 lg:pb-8">
-        <h1 className="max-w-152.5 font-serif text-[clamp(3.5rem,8vw,6.3rem)] leading-[0.96] tracking-[-0.065em] text-[#20231f]">
-          Go a little
-          <br />
-          <span className="text-[#66856a] italic">elsewhere.</span>
-        </h1>
-        <p className="mt-6 max-w-108.75 text-[15px] leading-7 text-[#74766f] sm:text-base">
-          Thoughtful little trips, hosted by people who know a place by heart.
-          Find your next memorable escape.
-        </p>
+    <section className="relative isolate min-h-svh w-full overflow-hidden bg-[#123821]">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden [container-type:size]">
+        <iframe
+          ref={videoFrameRef}
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[max(100cqh,56.25cqw)] w-[max(100cqw,177.78cqh)] -translate-x-1/2 -translate-y-1/2"
+          src="https://www.youtube-nocookie.com/embed/eSUmkFPln_U?autoplay=1&mute=1&loop=1&playlist=eSUmkFPln_U&controls=0&modestbranding=1&fs=0&playsinline=1&rel=0&iv_load_policy=3&disablekb=1&cc_load_policy=0&enablejsapi=1"
+          title="Experience the Culture"
+          loading="eager"
+          tabIndex={-1}
+          aria-hidden="true"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="autoplay; encrypted-media"
+          onLoad={handleVideoLoad}
+        />
       </div>
+      <div className="pointer-events-none absolute inset-0 bg-[#123821]/70" />
+      <div className="relative mx-auto grid min-h-svh w-full max-w-360 items-center gap-9 px-5 pb-16 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[0.88fr_1.12fr] lg:gap-10 lg:px-14 lg:pb-24 lg:pt-18">
+        <div className="relative z-10 pb-1 lg:pb-8">
+          <p className="mb-5 text-[10px] font-semibold uppercase tracking-[2px] text-white [text-shadow:0_0_3px_rgba(0,0,0,0.95),0_0_7px_rgba(0,0,0,0.9),0_2px_10px_rgba(0,0,0,0.75)]">
+            Experience the Culture
+          </p>
+          <h1 className="max-w-152.5 font-serif text-[clamp(3.5rem,8vw,6.3rem)] leading-[0.96] tracking-[-0.065em] text-white [text-shadow:0_0_3px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.9),0_3px_12px_rgba(0,0,0,0.8)]">
+            Go a little
+            <br />
+            <span className="text-[#c2d4bd] italic">elsewhere.</span>
+          </h1>
+          <p className="mt-6 max-w-108.75 text-[15px] leading-7 text-white [text-shadow:0_0_3px_rgba(0,0,0,0.95),0_0_7px_rgba(0,0,0,0.9),0_2px_10px_rgba(0,0,0,0.75)] sm:text-base">
+            Thoughtful little trips, hosted by people who know a place by heart.
+            Find your next memorable escape.
+          </p>
+        </div>
 
-      <div className="group relative min-h-90 overflow-hidden rounded-[5px] bg-[#eeece5] sm:min-h-117.5 lg:min-h-135">
+        <div className="group relative z-10 min-h-90 overflow-hidden rounded-[5px] bg-[#eeece5] shadow-[0_0_22px_rgba(0,0,0,0.85)] transition-transform duration-300 ease-out hover:scale-[1.025] motion-reduce:transition-none motion-reduce:hover:scale-100 sm:min-h-117.5 lg:min-h-135">
         {slide ? (
           <>
             <img
@@ -84,7 +127,7 @@ function Hero({ tours = [], isLoading = false }) {
                 </button>
               </div>
             )}
-            <div className="absolute bottom-6 left-6 right-6 flex items-end justify-between text-white sm:bottom-8 sm:left-8 sm:right-8">
+            <div className="absolute bottom-6 left-6 right-6 flex items-end justify-between text-white [text-shadow:0_0_3px_rgba(0,0,0,0.95),0_0_7px_rgba(0,0,0,0.9),0_2px_10px_rgba(0,0,0,0.8)] sm:bottom-8 sm:left-8 sm:right-8">
               <div className="min-w-0">
                 <div className="text-[10px] font-semibold uppercase tracking-[2px] text-white/75">
                   {slide.place || "Discover somewhere new"}
@@ -124,7 +167,7 @@ function Hero({ tours = [], isLoading = false }) {
             className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_top_left,#b8cbb8,#315b47)] px-8 text-center text-white"
             role="status"
           >
-            <div>
+            <div className="[text-shadow:0_0_3px_rgba(0,0,0,0.95),0_0_7px_rgba(0,0,0,0.9),0_2px_10px_rgba(0,0,0,0.8)]">
               <p className="text-[10px] font-semibold uppercase tracking-[2px] text-white/75">
                 {isLoading ? "Finding your next trip" : "New trips are on their way"}
               </p>
@@ -136,6 +179,7 @@ function Hero({ tours = [], isLoading = false }) {
             </div>
           </div>
         )}
+        </div>
       </div>
     </section>
   );

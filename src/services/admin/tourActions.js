@@ -87,54 +87,6 @@ async function notifyCustomersOfDepartureStatus(tourPackage, status) {
   }
 }
 
-async function notifyCustomersOfDepartureDateChange(tourPackage, newDate) {
-  const bookingSnapshots = await Promise.all(
-    ["packageId", "tourId"].map((field) =>
-      getDocs(
-        query(
-          collection(db, "bookings"),
-          where(field, "==", tourPackage.id),
-        ),
-      ),
-    ),
-  );
-  const activeBookings = new Map();
-  bookingSnapshots.flatMap((snapshot) => snapshot.docs).forEach((booking) => {
-    const data = booking.data();
-    const bookingStatus = String(data.status || "").toLowerCase();
-    if (
-      ["cancelled", "declined", "completed"].includes(bookingStatus)
-      || data.cancellationStatus === "Approved"
-    ) {
-      return;
-    }
-    activeBookings.set(booking.id, booking);
-  });
-
-  const notification = {
-    status: "Rescheduled",
-    title: "Tour departure rescheduled",
-    message: `The departure for ${tourPackage.name || "your tour"} has been rescheduled from ${tourPackage.date || "the previous date"} to ${newDate}. Please contact the tour operator if you have questions.`,
-    updatedAt: serverTimestamp(),
-  };
-  const historyEvent = createBookingNotificationEvent({
-    type: "departure",
-    ...notification,
-  });
-  const bookings = [...activeBookings.values()];
-  for (let index = 0; index < bookings.length; index += 500) {
-    const batch = writeBatch(db);
-    bookings.slice(index, index + 500).forEach((booking) => {
-      batch.update(doc(db, "bookings", booking.id), {
-        departureNotification: notification,
-        ...appendBookingNotification(historyEvent),
-        updatedAt: serverTimestamp(),
-      });
-    });
-    await batch.commit();
-  }
-}
-
 function categoryName(category) {
   return String(
     category.name
@@ -216,6 +168,51 @@ export function createAdminTourActions({
         : error.message || "Unable to update this package. Please try again.";
       setErrorMessage(message);
       throw new Error(message, { cause: error });
+    }
+  }
+
+  async function setTourPackageArchived(tourPackage, archived) {
+    setErrorMessage("");
+    try {
+      const packageRef = doc(db, "tourPackages", tourPackage.id);
+      await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(packageRef);
+        if (!snapshot.exists()) {
+          throw new Error("This tour package no longer exists.");
+        }
+        const currentPackage = snapshot.data();
+        const currentStatus = currentPackage.status || "Active";
+        if (
+          currentPackage.pendingChanges
+          || (archived && currentStatus !== "Active")
+          || (!archived && currentStatus !== "Archived")
+        ) {
+          throw new Error("This tour package changed. Refresh the list and try again.");
+        }
+        transaction.update(packageRef, {
+          status: archived ? "Archived" : "Active",
+          ...(archived
+            ? {
+                archivedAt: serverTimestamp(),
+                archivedBy: auth.currentUser?.uid || "",
+              }
+            : {
+                archivedAt: deleteField(),
+                archivedBy: deleteField(),
+              }),
+          updatedAt: serverTimestamp(),
+        });
+      });
+      logAdminActivity(
+        archived ? "tour_package_archived" : "tour_package_restored",
+        `${archived ? "Archived" : "Restored"} tour package: ${tourPackage.name || tourPackage.id}`,
+      );
+      notifySuccess(`Tour package ${archived ? "archived" : "restored"} successfully.`);
+      return true;
+    } catch (error) {
+      console.error("Unable to update tour package archive status:", error);
+      setErrorMessage(error.message || "Unable to update this tour package.");
+      return false;
     }
   }
 
@@ -465,6 +462,7 @@ export function createAdminTourActions({
         throw new Error("Choose whether to approve or reject this request.");
       }
       const packageRef = doc(db, "tourPackages", tourPackage.id);
+      const fallbackRequestId = crypto.randomUUID();
       await runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(packageRef);
         const currentPackage = snapshot.data();
@@ -483,7 +481,10 @@ export function createAdminTourActions({
             "The departure changed after this request was submitted. Review the current schedule before taking action.",
           );
         }
-        if (decision === "Approved" && request.type === "reschedule") {
+        if (
+          decision === "Approved"
+          && request.type === "reschedule"
+        ) {
           const proposedDate = String(request.proposedDate || "");
           const today = new Date().toISOString().slice(0, 10);
           if (
@@ -498,6 +499,7 @@ export function createAdminTourActions({
         }
         approvedRequest = {
           ...request,
+          requestId: request.requestId || fallbackRequestId,
           status: decision,
           reviewedAt: serverTimestamp(),
           reviewedBy: auth.currentUser?.uid || "",
@@ -509,7 +511,7 @@ export function createAdminTourActions({
           ...(decision === "Approved" && request.type === "reschedule"
             ? {
                 date: request.proposedDate,
-                scheduleStatus: "Scheduled",
+                scheduleStatus: "Unscheduled",
               }
             : {}),
           departureChangeRequest: approvedRequest,
@@ -520,11 +522,6 @@ export function createAdminTourActions({
 
       if (decision === "Approved" && approvedRequest.type === "cancel") {
         await notifyCustomersOfDepartureStatus(tourPackage, "Cancelled");
-      } else if (decision === "Approved" && approvedRequest.type === "reschedule") {
-        await notifyCustomersOfDepartureDateChange(
-          tourPackage,
-          approvedRequest.proposedDate,
-        );
       }
       logAdminActivity(
         `departure_change_request_${decision.toLowerCase()}`,
@@ -538,7 +535,7 @@ export function createAdminTourActions({
       console.error("Unable to review departure change request:", error);
       setErrorMessage(
         reviewSaved
-          ? "The departure request was reviewed, but customer notifications could not be sent. Please notify affected customers and check the console for details."
+          ? error.message || "The departure request was reviewed, but a follow-up action failed."
           : error?.code === "permission-denied"
             ? "Unable to review this departure request. Check your Firestore rules."
             : error.message || "Unable to review this departure request.",
@@ -618,6 +615,7 @@ export function createAdminTourActions({
   return {
     createAdminPackage,
     updateAdminPackage,
+    setTourPackageArchived,
     addTourCategory,
     updateTourCategory,
     setTourCategoryActive,

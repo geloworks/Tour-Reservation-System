@@ -10,6 +10,7 @@ function AdminTourManagementPage({
   onUpdateCategory,
   onSetCategoryActive,
   onReviewPackage,
+  onSetPackageArchived,
   onSetReviewVisibility,
   onDeleteReview,
   onResolveReviewReport,
@@ -34,6 +35,7 @@ function AdminTourManagementPage({
       onUpdateCategory={onUpdateCategory}
       onSetCategoryActive={onSetCategoryActive}
       onReviewPackage={onReviewPackage}
+      onSetPackageArchived={onSetPackageArchived}
       reviews={data.reviews}
       reviewReports={data.reviewReports}
       onSetReviewVisibility={onSetReviewVisibility}

@@ -145,11 +145,16 @@ function createStripeWebhookRouter({ admin, db, stripe }) {
                   ?? booking.amount)
                 * 100;
               const updatedPaymentStatus = aggregateRefundStatus === "succeeded"
-                ? refundTargetCents >= Number(booking.amount || 0) * 100
+                ? refundTargetCents
+                    + Number(booking.cancellationRefundBaseAmount || 0) * 100
+                    >= Number(booking.amount || 0) * 100
                   ? "Refunded"
                   : "Partially refunded"
                 : aggregateRefundStatus === "failed"
-                  ? refundedAmountCents > 0 ? "Partially refunded" : "Paid"
+                  ? refundedAmountCents
+                      + Number(booking.cancellationRefundBaseAmount || 0) * 100 > 0
+                    ? "Partially refunded"
+                    : "Paid"
                   : "Refund pending";
               const aggregateRefundMessage =
                 aggregateRefundStatus === "succeeded"
@@ -187,6 +192,7 @@ function createStripeWebhookRouter({ admin, db, stripe }) {
                     }
                   : {}),
                 ...(aggregateRefundStatus === "failed" &&
+                !booking.departureRefundRequestId &&
                 booking.bookingStatusBeforeCancellation
                   ? { status: booking.bookingStatusBeforeCancellation }
                   : {}),
