@@ -6,9 +6,9 @@ function HowItWorks() {
   ];
 
   return (
-    <section id="how-it-works" className="border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+    <section id="how-it-works" className="border-y border-[var(--border-subtle)] bg-[var(--bg-base)]">
       <div className="mx-auto grid max-w-360 gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[0.88fr_1.12fr] lg:items-center lg:gap-20 lg:px-14 lg:py-24">
-        <div className="relative min-h-75 overflow-hidden border-y border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-7 sm:min-h-100 sm:px-8 sm:py-9">
+        <div className="relative min-h-75 overflow-hidden border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-6 py-7 sm:min-h-100 sm:px-8 sm:py-9">
           <p className="font-mono text-[10px] uppercase tracking-[2px] text-[var(--text-muted)]">
             Details shown per tour
           </p>

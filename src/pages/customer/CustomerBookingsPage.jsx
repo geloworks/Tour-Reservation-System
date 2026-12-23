@@ -963,7 +963,7 @@ function ModificationRequestModal({
   }
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
@@ -1114,7 +1114,7 @@ function TourReviewModal({
   }
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
@@ -1210,7 +1210,7 @@ function CancellationReasonModal({
   }
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"

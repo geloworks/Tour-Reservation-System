@@ -34,7 +34,7 @@ function TourList({
   return (
     <section
       id="experiences"
-      className="mx-auto max-w-360 scroll-mt-8 px-5 pb-20 pt-16 sm:px-8 sm:pb-24 sm:pt-20 lg:px-14"
+      className="mx-auto max-w-360 scroll-mt-8 bg-[var(--bg-base)] px-5 pb-20 pt-16 sm:px-8 sm:pb-24 sm:pt-20 lg:px-14"
     >
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div>

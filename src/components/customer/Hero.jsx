@@ -37,8 +37,8 @@ function Hero({ tours = [], isLoading = false }) {
 
   return (
     <section className="bg-[var(--bg-base)]">
-      <div className="mx-auto grid w-full max-w-360 lg:min-h-[620px] lg:grid-cols-[44%_56%]">
-        <div className="flex flex-col justify-center px-5 py-14 sm:px-8 lg:px-14 lg:py-16">
+      <div className="mx-auto grid w-full max-w-360 gap-0 lg:min-h-[620px] lg:grid-cols-[43%_57%]">
+        <div className="flex flex-col justify-center px-5 py-14 pr-8 sm:px-8 sm:pr-12 lg:px-14 lg:pr-16 lg:py-16">
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-warm)]">
             Philippine tour departures
           </p>
@@ -66,7 +66,7 @@ function Hero({ tours = [], isLoading = false }) {
           </div>
         </div>
 
-        <div className="relative min-h-[420px] overflow-hidden rounded-[6px] border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:min-h-full lg:border-l lg:border-t-0">
+        <div className="relative min-h-[420px] overflow-hidden rounded-[6px] border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:my-6 lg:ml-2 lg:min-h-[608px] lg:border-l lg:border-t-0">
           {slide ? (
             <>
               <img

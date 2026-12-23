@@ -420,7 +420,7 @@ function ProfileSettings({ user, onClose, embedded = false }) {
     content
   ) : (
     <div
-      className="modal-scrollbar-hidden fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#20231f]/55 p-4 backdrop-blur-sm"
+      className="modal-scrollbar-hidden fixed inset-0 z-[1000] flex items-center justify-center overflow-y-auto bg-[#20231f]/55 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (
           event.target === event.currentTarget &&

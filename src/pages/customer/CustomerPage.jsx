@@ -667,7 +667,7 @@ function Customer() {
       {detailsTour && (
         <div className={isTourPage
           ? "mx-auto max-w-6xl px-5 pb-24 pt-5 sm:px-8 sm:pt-7 lg:px-14"
-          : "fixed inset-0 z-50 flex items-center justify-center bg-[#182226]/55 px-5 py-8"}>
+          : "fixed inset-0 z-[1000] flex items-center justify-center bg-[#182226]/55 px-5 py-8"}>
           {isTourPage && (
             <Link
               to="/trips"
@@ -1090,7 +1090,7 @@ function Customer() {
       )}
       <Footer />
       {bookingTour && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/45 px-5 py-8">
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/45 px-5 py-8">
           <section
             role="dialog"
             aria-modal="true"

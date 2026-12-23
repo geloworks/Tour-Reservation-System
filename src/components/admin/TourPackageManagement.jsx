@@ -1,10 +1,52 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import L from "leaflet";
 
 import { peso } from "../../utils/formatters.js";
 import { getItinerarySchedule } from "../../utils/itinerary.js";
 
 import { DeleteConfirmModal, Empty, Modal, Panel } from "./AdminShared.jsx";
 
+const adminTourMarkerIcon = L.divIcon({
+  className: "elsewhere-map-marker",
+  html: '<span aria-hidden="true"></span>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 28],
+  popupAnchor: [0, -26],
+});
+
+function getPackageCoordinates(tourPackage) {
+  const latitude = Number(
+    tourPackage.latitude ?? tourPackage.lat,
+  );
+  const longitude = Number(
+    tourPackage.longitude ?? tourPackage.lng,
+  );
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? [latitude, longitude]
+    : null;
+}
+
+function FitAdminTourBounds({ packages }) {
+  const map = useMap();
+
+  useEffect(() => {
+    map.setMaxBounds([[4.5, 116], [21.2, 127]]);
+    map.setMinZoom(5);
+    const coordinates = packages
+      .map(getPackageCoordinates)
+      .filter(Boolean);
+    if (!coordinates.length) {
+      map.setView([12.8797, 121.774], 6);
+    } else if (coordinates.length === 1) {
+      map.setView(coordinates[0], 10);
+    } else {
+      map.fitBounds(coordinates, { padding: [36, 36], maxZoom: 10 });
+    }
+  }, [map, packages]);
+
+  return null;
+}
 
 
 export function TourPackageManagement({
@@ -18,6 +60,7 @@ export function TourPackageManagement({
   const [updatingPackageId, setUpdatingPackageId] = useState(null);
   const [pendingPackageDeletion, setPendingPackageDeletion] = useState(null);
   const [viewingPackage, setViewingPackage] = useState(null);
+  const [viewMode, setViewMode] = useState("list");
   const pendingPackages = packages.filter(
     (tourPackage) => tourPackage.status === "Pending" || tourPackage.pendingChanges,
   );
@@ -75,13 +118,100 @@ export function TourPackageManagement({
 
   return (
     <div className="space-y-6">
-      <input
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search packages or operators..."
-        aria-label="Search tour packages or operators"
-        className="w-full rounded-xl border border-[#dfe7df] bg-white px-4 py-3 text-sm outline-none focus:border-[#66816c] sm:max-w-md"
-      />
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search packages or operators..."
+          aria-label="Search tour packages or operators"
+          className="w-full rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-sm outline-none focus:border-[var(--accent-primary)] sm:max-w-md"
+        />
+        <div className="flex overflow-hidden rounded-[6px] border border-[var(--border-subtle)]" role="group" aria-label="Choose package view">
+          <button
+            type="button"
+            onClick={() => setViewMode("list")}
+            aria-pressed={viewMode === "list"}
+            className={`h-10 px-4 text-xs font-semibold ${viewMode === "list" ? "bg-[var(--accent-primary)] text-white" : "bg-[var(--bg-surface)] text-[var(--text-primary)]"}`}
+          >
+            List
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("map")}
+            aria-pressed={viewMode === "map"}
+            className={`h-10 border-l border-[var(--border-subtle)] px-4 text-xs font-semibold ${viewMode === "map" ? "bg-[var(--accent-primary)] text-white" : "bg-[var(--bg-surface)] text-[var(--text-primary)]"}`}
+          >
+            Map
+          </button>
+        </div>
+      </div>
+      {viewMode === "map" && (
+        <section className="overflow-hidden rounded-[6px] border border-[var(--border-subtle)]">
+          {packages.some((tourPackage) => getPackageCoordinates(tourPackage)) ? (
+            <MapContainer
+              center={[12.8797, 121.774]}
+              zoom={6}
+              minZoom={5}
+              maxBounds={[[4.5, 116], [21.2, 127]]}
+              maxBoundsViscosity={1}
+              scrollWheelZoom
+              className="h-[520px] w-full"
+              aria-label="Map of admin tour packages"
+            >
+              <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
+              <FitAdminTourBounds
+                packages={packages.filter((tourPackage) => matchesSearch(tourPackage))}
+              />
+              {packages.filter((tourPackage) => matchesSearch(tourPackage)).map((tourPackage) => {
+                const coordinates = getPackageCoordinates(tourPackage);
+                if (!coordinates) return null;
+                return (
+                  <Marker
+                    key={tourPackage.id}
+                    position={coordinates}
+                    icon={adminTourMarkerIcon}
+                  >
+                    <Popup>
+                      <div className="min-w-48">
+                        <p className="text-[11px] font-semibold uppercase text-[var(--text-muted)]">
+                          {tourPackage.place || "Destination"}
+                        </p>
+                        <p className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                          {tourPackage.name || "Unnamed package"}
+                        </p>
+                        <p className="mt-2 text-xs text-[var(--text-muted)]">
+                          {tourPackage.status || "Status unavailable"} · {tourPackage.capacity || "—"} guests
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setViewingPackage(tourPackage)}
+                          className="mt-3 h-9 w-full rounded-[6px] bg-[var(--accent-primary)] text-xs font-semibold text-white"
+                        >
+                          View details
+                        </button>
+                      </div>
+                    </Popup>
+                  </Marker>
+                );
+              })}
+            </MapContainer>
+          ) : (
+            <div className="flex h-[420px] items-center justify-center px-6 text-center">
+              <div>
+                <p className="font-serif text-2xl">No mapped packages</p>
+                <p className="mt-2 text-sm text-[var(--text-muted)]">
+                  Packages do not include saved map coordinates.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+      {viewMode === "list" && (
+        <>
       <Panel title={`Pending packages (${pendingPackages.length})`}>
         {filteredPending.length ? (
           <div className="divide-y divide-[#edf0eb]">
@@ -263,6 +393,8 @@ export function TourPackageManagement({
           <Empty message="Reviewed packages will appear here." />
         )}
       </Panel>
+        </>
+      )}
       {viewingPackage && (
         <Modal
           title={

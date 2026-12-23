@@ -1271,7 +1271,7 @@ export function PackageModal({ destination, initialPackage, onClose, onSave }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section role="dialog" aria-modal="true" aria-labelledby="package-modal-title" className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>

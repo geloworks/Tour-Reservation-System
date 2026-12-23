@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { MapContainer, Marker, TileLayer, useMapEvents } from "react-leaflet";
+import L from "leaflet";
 import {
   getNearbyPlaces,
   getPlaceDetails,
@@ -31,6 +33,73 @@ const EMPTY_STOP = {
 };
 const LANDMARK_SEARCH_RADIUS_METERS = 100_000;
 const EMPTY_FEE = { name: "", amount: "" };
+
+const packageLocationMarker = L.divIcon({
+  className: "elsewhere-map-marker",
+  html: '<span aria-hidden="true"></span>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 28],
+});
+
+function PackageLocationClickHandler({ value, onChange }) {
+  useMapEvents({
+    click(event) {
+      const latitude = Number(event.latlng.lat.toFixed(6));
+      const longitude = Number(event.latlng.lng.toFixed(6));
+      onChange({
+        name: value?.name || "Selected destination",
+        country: "Philippines",
+        lat: latitude,
+        lng: longitude,
+        placeId: `map:${latitude}:${longitude}`,
+      });
+    },
+  });
+  return null;
+}
+
+function PackageLocationPicker({ value, onChange }) {
+  const center = value
+    ? [Number(value.lat), Number(value.lng)]
+    : [12.8797, 121.774];
+
+  return (
+    <div className="sm:col-span-2">
+      <p className="text-xs font-semibold text-[#59675e]">Pin destination on the map</p>
+      <p className="mt-1 text-[11px] text-[#718078]">
+        Click a location to set its latitude and longitude.
+      </p>
+      <div className="mt-2 overflow-hidden rounded-[6px] border border-[var(--border-subtle)]">
+        <MapContainer
+          center={center}
+          zoom={value ? 10 : 6}
+          minZoom={5}
+          maxBounds={[[4.5, 116], [21.2, 127]]}
+          maxBoundsViscosity={1}
+          scrollWheelZoom
+          className="h-72 w-full"
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <PackageLocationClickHandler value={value} onChange={onChange} />
+          {value && (
+            <Marker
+              position={[Number(value.lat), Number(value.lng)]}
+              icon={packageLocationMarker}
+            />
+          )}
+        </MapContainer>
+      </div>
+      {value && (
+        <p className="mt-2 font-mono text-[11px] text-[var(--text-muted)]">
+          {Number(value.lat).toFixed(6)}, {Number(value.lng).toFixed(6)}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const inputClass =
   "mt-1.5 w-full rounded-lg border border-[#e1e7e1] bg-white px-3 py-2.5 text-sm font-normal text-[#26352c]";
@@ -768,7 +837,7 @@ export default function AdminPackageWizard({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-65 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section role="dialog" aria-modal="true" aria-labelledby="admin-package-title" className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-[#fcfaf6] p-5 shadow-2xl sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -798,6 +867,7 @@ export default function AdminPackageWizard({
                 <input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required className={inputClass} />
               </label>
               <PlaceAutocomplete label="Place" value={place} onChange={handlePlaceChange} required />
+              <PackageLocationPicker value={place} onChange={handlePlaceChange} />
               <label className={labelClass}>
                 Category*
                 <select value={category} onChange={(event) => setCategory(event.target.value)} required className={inputClass}>

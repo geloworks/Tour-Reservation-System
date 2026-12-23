@@ -117,7 +117,7 @@ function Footer() {
   }
 
   return (
-    <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+    <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
       <div className="mx-auto grid max-w-360 gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[1.5fr_1fr_1fr] lg:px-14 lg:py-12">
         <div>
           <Link

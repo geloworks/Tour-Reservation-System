@@ -27,6 +27,8 @@ function FitMapBounds({ tours }) {
   const map = useMap();
 
   useEffect(() => {
+    map.setMaxBounds([[4.5, 116], [21.2, 127]]);
+    map.setMinZoom(5);
     const coordinates = tours
       .map(getTourCoordinates)
       .filter(Boolean);
@@ -131,7 +133,7 @@ function AllTrips({
       id="experiences"
       className="min-h-[65vh] scroll-mt-8 pb-20 sm:pb-24"
     >
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-base)]">
           <div className="mx-auto flex min-h-[220px] w-full max-w-360 flex-col justify-center px-5 py-10 sm:min-h-[260px] sm:px-8 lg:px-14">
             <Link
               to="/"
@@ -153,9 +155,9 @@ function AllTrips({
       </div>
 
       <div className="mx-auto mt-8 max-w-360 px-5 sm:mt-10 sm:px-8 lg:mt-12 lg:px-14">
-        <div className="border-y border-[var(--border-subtle)] bg-[var(--bg-surface)] py-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-          <label className="flex h-11 w-full items-center gap-2 px-1 lg:max-w-72">
+        <div className="overflow-hidden rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="grid lg:grid-cols-[minmax(220px,1.15fr)_1fr_1fr_1fr]">
+          <label className="flex h-20 items-center gap-3 border-b border-[var(--border-subtle)] px-4 lg:border-b-0 lg:border-r">
             <Icon name="search" size={17} className="shrink-0 text-[var(--text-muted)]" />
             <input
               type="search"
@@ -166,66 +168,68 @@ function AllTrips({
               className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]"
             />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2 lg:flex-1 lg:grid-cols-4 lg:divide-x lg:divide-[var(--border-subtle)]">
-            <label className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
-              Destination
-              <select
-                value={destination}
-                onChange={(event) => setDestination(event.target.value)}
-                className="mt-1.5 h-11 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-              >
-                <option value="">All destinations</option>
-                {destinations.map((place) => (
-                  <option key={place} value={place}>{place}</option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
-              Travel date from
+          <label className="flex h-20 flex-col justify-center border-b border-[var(--border-subtle)] px-4 lg:border-b-0 lg:border-r">
+            <span className="text-[11px] font-semibold text-[var(--text-muted)]">Destination</span>
+            <select
+              value={destination}
+              onChange={(event) => setDestination(event.target.value)}
+              className="mt-1 w-full bg-transparent text-sm font-semibold text-[var(--text-primary)] outline-none"
+            >
+              <option value="">All destinations</option>
+              {destinations.map((place) => (
+                <option key={place} value={place}>{place}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex h-20 flex-col justify-center border-b border-[var(--border-subtle)] px-4 lg:border-b-0 lg:border-r">
+            <span className="text-[11px] font-semibold text-[var(--text-muted)]">Travel dates</span>
+            <span className="mt-1 grid grid-cols-2 gap-2">
+              <span className="sr-only">Travel date from</span>
               <input
                 type="date"
                 value={startDate}
                 max={endDate || undefined}
                 onChange={(event) => setStartDate(event.target.value)}
-                className="mt-1.5 h-11 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                aria-label="Travel date from"
+                className="min-w-0 w-full bg-transparent text-xs font-semibold text-[var(--text-primary)] outline-none"
               />
-            </label>
-            <label className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
-              Travel date to
+              <span className="sr-only">Travel date to</span>
               <input
                 type="date"
                 value={endDate}
                 min={startDate || undefined}
                 onChange={(event) => setEndDate(event.target.value)}
-                className="mt-1.5 h-11 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                aria-label="Travel date to"
+                className="min-w-0 w-full bg-transparent text-xs font-semibold text-[var(--text-primary)] outline-none"
               />
-            </label>
-            <div className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
-              Price per person
-              <div className="mt-1.5 flex gap-2">
-                <label className="sr-only" htmlFor="trip-min-price">Minimum price</label>
-                <input
-                  id="trip-min-price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={minPrice}
-                  onChange={(event) => setMinPrice(event.target.value)}
-                  placeholder="Min"
-                  className="h-11 min-w-0 w-1/2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                />
-                <label className="sr-only" htmlFor="trip-max-price">Maximum price</label>
-                <input
-                  id="trip-max-price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={maxPrice}
-                  onChange={(event) => setMaxPrice(event.target.value)}
-                  placeholder="Max"
-                  className="h-11 min-w-0 w-1/2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                />
-                </div>
+            </span>
+          </label>
+          <div className="flex h-20 flex-col justify-center px-4">
+            <span className="text-[11px] font-semibold text-[var(--text-muted)]">Price per person</span>
+            <div className="mt-1 flex items-center gap-2">
+              <label className="sr-only" htmlFor="trip-min-price">Minimum price</label>
+              <input
+                id="trip-min-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={minPrice}
+                onChange={(event) => setMinPrice(event.target.value)}
+                placeholder="Minimum"
+                className="min-w-0 w-1/2 bg-transparent text-xs font-semibold text-[var(--text-primary)] outline-none placeholder:font-normal"
+              />
+              <span className="text-[var(--border-subtle)]">—</span>
+              <label className="sr-only" htmlFor="trip-max-price">Maximum price</label>
+              <input
+                id="trip-max-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={maxPrice}
+                onChange={(event) => setMaxPrice(event.target.value)}
+                placeholder="Maximum"
+                className="min-w-0 w-1/2 bg-transparent text-xs font-semibold text-[var(--text-primary)] outline-none placeholder:font-normal"
+              />
             </div>
           </div>
           {invalidPriceRange && (
@@ -234,8 +238,8 @@ function AllTrips({
             </p>
           )}
         </div>
-        <div className="mt-4 flex min-w-0 flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 sm:flex-row sm:items-center">
-          <span className="shrink-0 text-xs font-semibold text-[var(--text-primary)]">Tour type</span>
+        <div className="flex min-w-0 flex-col gap-2 border-t border-[var(--border-subtle)] px-4 py-3 sm:flex-row sm:items-center">
+          <span className="shrink-0 text-[11px] font-semibold text-[var(--text-muted)]">Tour type</span>
           <div className="flex min-w-0 gap-2 overflow-x-auto pb-1" aria-label="Filter by tour type">
           {categories.map((category) => (
             <button
@@ -322,6 +326,9 @@ function AllTrips({
                 <MapContainer
                   center={[12.8797, 121.774]}
                   zoom={6}
+                  minZoom={5}
+                  maxBounds={[[4.5, 116], [21.2, 127]]}
+                  maxBoundsViscosity={1}
                   scrollWheelZoom
                   className="h-[620px] w-full"
                   aria-label="Map of available tour departures"

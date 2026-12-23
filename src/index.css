@@ -80,6 +80,12 @@
 html {
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
+  overflow-y: scroll;
+  overflow-anchor: none;
+}
+
+#root {
+  min-height: 100vh;
 }
 
 body {
@@ -153,6 +159,17 @@ summary {
 .backdrop-blur-sm {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+.leaflet-container {
+  z-index: 0;
+}
+
+.leaflet-pane,
+.leaflet-top,
+.leaflet-bottom,
+.leaflet-control {
+  z-index: 400;
 }
 
 .shadow-sm {

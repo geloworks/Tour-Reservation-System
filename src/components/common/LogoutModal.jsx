@@ -1,6 +1,6 @@
 function LogoutModal({ onCancel, onConfirm, isSubmitting = false }) {
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section
         aria-labelledby="logout-title"
         aria-modal="true"

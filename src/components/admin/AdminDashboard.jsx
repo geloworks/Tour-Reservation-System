@@ -38,14 +38,14 @@ export function Dashboard({ data, earnings, activities = [] }) {
         {cards.map(([label, value]) => (
           <article
             key={label}
-            className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+            className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm"
           >
             <p className="text-xs text-[#7b8980]">{label}</p>
             <p className="mt-4 text-2xl font-bold">{value}</p>
           </article>
         ))}
       </div>
-      <section className="overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
         <div className="border-b border-[#edf0eb] p-6">
           <h2 className="text-base font-semibold">Recent activity</h2>
           <p className="mt-1 text-sm text-[#7b8980]">

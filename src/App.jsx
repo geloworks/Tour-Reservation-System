@@ -35,7 +35,12 @@ function App() {
 
   useLayoutEffect(() => {
     currentPath.current = location.pathname;
+    document.documentElement.style.overflowAnchor = "none";
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    const resetId = window.requestAnimationFrame(() => {
+      document.documentElement.style.overflowAnchor = "";
+    });
+    return () => window.cancelAnimationFrame(resetId);
   }, [location.pathname]);
 
   useEffect(() => {

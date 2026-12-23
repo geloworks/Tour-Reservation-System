@@ -13,7 +13,7 @@ export function DeleteConfirmModal({
   onConfirm,
 }) {
   return createPortal(
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm">
       <section
         aria-labelledby="delete-title"
         aria-modal="true"
@@ -64,7 +64,7 @@ export function Modal({
   zIndexClass = "z-50",
 }) {
   return createPortal(
-    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm`}>
+    <div className={`fixed inset-0 ${zIndexClass === "z-50" ? "z-[1000]" : zIndexClass} flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm`}>
       <section
         aria-modal="true"
         className={`max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-[#fcfaf6] p-6 shadow-2xl ${hideScrollbar ? "scrollbar-none [&::-webkit-scrollbar]:hidden" : ""

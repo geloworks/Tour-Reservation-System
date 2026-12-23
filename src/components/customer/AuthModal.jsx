@@ -349,7 +349,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
 
   return (
     <div
-      className="modal-scrollbar-hidden fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#182226]/55 p-4"
+      className="modal-scrollbar-hidden fixed inset-0 z-[1000] flex items-center justify-center overflow-y-auto bg-[#182226]/55 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isSubmitting) onClose();
       }}

@@ -5,7 +5,7 @@ function StorySection() {
   return (
     <section
       id="our-story"
-      className="mx-auto grid max-w-360 items-center gap-8 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:px-14"
+      className="mx-auto grid max-w-360 items-center gap-8 bg-[var(--bg-base)] px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:px-14"
     >
       <div className="mx-auto max-w-180 lg:mx-0">
         <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
@@ -28,7 +28,7 @@ function StorySection() {
           Open My Bookings <Icon name="arrowRight" size={17} />
         </Link>
       </div>
-      <div className="border-y border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <div className="border-y border-[var(--border-subtle)] bg-[var(--bg-base)]">
         {[
           ["Departure", "Date and meeting point"],
           ["Payment", "Payment status"],
