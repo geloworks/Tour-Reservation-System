@@ -607,7 +607,7 @@ function Staff({ user }) {
   ).length;
 
   return (
-    <div className="min-h-screen bg-[#f6f8f5] text-[#17211b]">
+    <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)]">
       <StaffSidebar
         sections={sections}
         activeSection={section}

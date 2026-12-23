@@ -362,6 +362,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
       >
         <button
           aria-label="Close"
+          title="Close"
           className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-full text-[#666b62] transition hover:bg-[#eeece5] hover:text-[#20231f]"
           disabled={isSubmitting}
           onClick={onClose}

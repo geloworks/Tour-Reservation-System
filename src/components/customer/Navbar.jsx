@@ -368,6 +368,7 @@ function Navbar() {
           ) : user === null ? (
             <>
               <button
+                title="Sign in for notifications"
                 className="rounded-full p-2 text-[#565a53] transition hover:bg-[#f1eee7]"
                 onClick={() => setAuthMode("login")}
                 type="button"
@@ -394,6 +395,7 @@ function Navbar() {
 
         <button
           type="button"
+          title={mobileMenuOpen ? "Close menu" : "Open menu"}
           aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen((open) => !open)}

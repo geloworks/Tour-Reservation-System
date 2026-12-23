@@ -38,15 +38,15 @@ export function Dashboard({ data, earnings, activities = [] }) {
         {cards.map(([label, value]) => (
           <article
             key={label}
-            className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm"
+            className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
           >
             <p className="text-xs text-[#7b8980]">{label}</p>
             <p className="mt-4 text-2xl font-bold">{value}</p>
           </article>
         ))}
       </div>
-      <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
-        <div className="border-b border-[#edf0eb] p-6">
+      <section className="overflow-hidden rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="border-b border-[var(--border-subtle)] p-6">
           <h2 className="text-base font-semibold">Recent activity</h2>
           <p className="mt-1 text-sm text-[#7b8980]">
             The latest activity recorded across customers, tour operators, and administrators.
@@ -66,7 +66,7 @@ export function Dashboard({ data, earnings, activities = [] }) {
                 .sort((first, second) => getTimestamp(second) - getTimestamp(first))
                 .slice(0, 10)
                 .map((activity) => (
-                  <tr key={activity.id} className="border-b border-[#edf0eb]">
+                  <tr key={activity.id} className="border-b border-[var(--border-subtle)] last:border-0">
                     <td className="px-6 py-4">
                       <p className="font-semibold">{activity.userName || "Unknown user"}</p>
                       <p className="text-xs text-[#879289]">{activity.userEmail}</p>

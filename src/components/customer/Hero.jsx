@@ -101,6 +101,7 @@ function Hero({ tours = [], isLoading = false }) {
                   <button
                     type="button"
                     aria-label="Previous tour package"
+                    title="Previous tour"
                     onClick={showPreviousSlide}
                     className="flex h-10 w-10 items-center justify-center text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
                   >
@@ -109,6 +110,7 @@ function Hero({ tours = [], isLoading = false }) {
                   <button
                     type="button"
                     aria-label="Next tour package"
+                    title="Next tour"
                     onClick={showNextSlide}
                     className="-ml-px flex h-10 w-10 items-center justify-center border-l border-[var(--border-subtle)] text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
                   >

@@ -98,21 +98,21 @@ export function StaffDashboard({ packages, bookings, reviews }) {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map(([label, value]) => (
-          <article key={label} className="rounded-2xl border border-[#e3e9e3] bg-white p-5 shadow-sm">
+          <article key={label} className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             <p className="text-xs text-[#7b8980]">{label}</p>
             <p className="mt-4 text-2xl font-bold">{value}</p>
           </article>
         ))}
       </div>
-      <section className="overflow-hidden rounded-2xl border border-[#e3e9e3] bg-white shadow-sm">
-        <div className="border-b border-[#edf0eb] p-5 sm:p-6">
+      <section className="overflow-hidden rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="border-b border-[var(--border-subtle)] p-5 sm:p-6">
           <h2 className="text-base font-semibold">Recent customer activity</h2>
           <p className="mt-1 text-sm text-[#7a8780]">
             Latest activity on tour packages you manage.
           </p>
         </div>
         {recentActivities.length ? (
-          <ul className="divide-y divide-[#edf0eb]">
+          <ul className="divide-y divide-[var(--border-subtle)]">
             {recentActivities.map((activity) => (
               <li
                 key={activity.id}

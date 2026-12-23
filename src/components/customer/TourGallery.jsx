@@ -63,6 +63,7 @@ function TourGallery({ tour }) {
           type="button"
           onClick={() => setIsFullscreenOpen(true)}
           aria-label={`View ${activeImage.alt} full screen`}
+          title="View full screen"
           className="block w-full cursor-zoom-in"
         >
           <img
@@ -90,6 +91,7 @@ function TourGallery({ tour }) {
               type="button"
               onClick={() => move(-1)}
               aria-label="Previous tour image"
+              title="Previous image"
               className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#315b47] shadow-md transition hover:bg-white"
             >
               <Icon name="arrowRight" size={19} className="rotate-180" />
@@ -98,6 +100,7 @@ function TourGallery({ tour }) {
               type="button"
               onClick={() => move(1)}
               aria-label="Next tour image"
+              title="Next image"
               className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#315b47] shadow-md transition hover:bg-white"
             >
               <Icon name="arrowRight" size={19} />

@@ -110,7 +110,7 @@ function AdminSidebar({
   }
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] md:w-64">
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-subtle)] md:w-64">
       <div className="shrink-0 flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
         <BrandMark className="h-9 w-9 shrink-0" />
         <span className="hidden font-serif text-2xl font-semibold md:inline">

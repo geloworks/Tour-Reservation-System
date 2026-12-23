@@ -1,12 +1,12 @@
 function WorkspaceHeader({ section, workspace }) {
   return (
-    <header className="border-b border-[#e3e9e3] bg-white px-5 py-5 sm:px-8">
+    <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-5 py-5 sm:px-8">
       <div className="mx-auto max-w-7xl">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[1.8px] text-[#9aa69c]">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
             {workspace} workspace
           </p>
-          <h1 className="mt-1 text-2xl font-bold">{section}</h1>
+          <h1 className="mt-1 font-serif text-[28px] leading-none text-[var(--text-primary)]">{section}</h1>
         </div>
       </div>
     </header>

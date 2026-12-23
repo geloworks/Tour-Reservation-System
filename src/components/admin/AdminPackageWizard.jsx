@@ -41,18 +41,47 @@ const packageLocationMarker = L.divIcon({
   iconAnchor: [14, 28],
 });
 
-function PackageLocationClickHandler({ value, onChange }) {
+function PackageLocationClickHandler({ onChange }) {
   useMapEvents({
-    click(event) {
+    async click(event) {
       const latitude = Number(event.latlng.lat.toFixed(6));
       const longitude = Number(event.latlng.lng.toFixed(6));
-      onChange({
-        name: value?.name || "Selected destination",
-        country: "Philippines",
-        lat: latitude,
-        lng: longitude,
-        placeId: `map:${latitude}:${longitude}`,
-      });
+      onChange({ name: "Resolving location...", country: "Philippines", lat: latitude, lng: longitude, placeId: `map:${latitude}:${longitude}` });
+      try {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&addressdetails=1&accept-language=en`,
+          { headers: { Accept: "application/json" } },
+        );
+        if (!response.ok) throw new Error(`Reverse geocoding failed: ${response.status}`);
+        const result = await response.json();
+        const address = result.address || {};
+        const name =
+          address.city
+          || address.town
+          || address.village
+          || address.municipality
+          || address.county
+          || address.state_district
+          || address.state
+          || String(result.display_name || "Selected destination").split(",")[0]
+          || "Selected destination";
+        onChange({
+          name,
+          country: address.country || "Philippines",
+          lat: latitude,
+          lng: longitude,
+          placeId: `map:${latitude}:${longitude}`,
+        });
+      } catch (error) {
+        console.error("Unable to resolve selected map location:", error);
+        onChange({
+          name: "Selected destination",
+          country: "Philippines",
+          lat: latitude,
+          lng: longitude,
+          placeId: `map:${latitude}:${longitude}`,
+        });
+      }
     },
   });
   return null;
@@ -83,7 +112,7 @@ function PackageLocationPicker({ value, onChange }) {
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          <PackageLocationClickHandler value={value} onChange={onChange} />
+          <PackageLocationClickHandler onChange={onChange} />
           {value && (
             <Marker
               position={[Number(value.lat), Number(value.lng)]}
@@ -188,6 +217,10 @@ function PlaceAutocomplete({ label, value, onChange, required = false }) {
   const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setQuery(value?.name || "");
+  }, [value?.name]);
 
   useEffect(() => {
     const term = query.trim();

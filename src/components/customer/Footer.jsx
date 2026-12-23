@@ -122,6 +122,7 @@ function Footer() {
         <div>
           <Link
             to="/"
+            title="Go to Elsewhere homepage"
             className="flex items-center gap-2.5 font-serif text-xl font-semibold text-[var(--text-primary)]"
           >
             <BrandMark className="h-8 w-8 shrink-0" />
@@ -133,6 +134,7 @@ function Footer() {
           <div className="mt-5 space-y-2 text-sm">
             <a
               href="mailto:support@elsewhere.com"
+              title="Email Elsewhere support"
               className="block font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
             >
               support@elsewhere.com
@@ -144,6 +146,7 @@ function Footer() {
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Visit Instagram"
+                title="Instagram"
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-primary)] transition hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[17px] w-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -157,6 +160,7 @@ function Footer() {
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Visit Facebook"
+                title="Facebook page"
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-primary)] transition hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[17px] w-[17px]" fill="currentColor">
@@ -186,6 +190,7 @@ function Footer() {
             <Link to="/cancellation-policy" className="hover:text-[var(--accent-primary)]">Cancellations and refunds</Link>
             <button
               type="button"
+              title="Open contact form"
               onClick={() => {
                 setContactError("");
                 setContactSent(false);
@@ -197,6 +202,7 @@ function Footer() {
             </button>
             <button
               type="button"
+              title="Read terms of use"
               onClick={() => setIsTermsOpen(true)}
               className="cursor-pointer transition-colors hover:text-[var(--accent-primary)]"
             >
@@ -208,7 +214,7 @@ function Footer() {
       <div className="border-t border-[var(--border-subtle)]">
         <div className="mx-auto flex max-w-360 flex-col gap-2 px-5 py-4 text-[11px] text-[var(--text-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-14">
           <span>© 2026 Elsewhere</span>
-          <span>Tour booking and departure information</span>
+          <span>Tour and Travel Reservation System</span>
         </div>
       </div>
       {isContactOpen && (
