@@ -349,7 +349,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
 
   return (
     <div
-      className="modal-scrollbar-hidden fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#20231f]/55 p-4 backdrop-blur-sm"
+      className="modal-scrollbar-hidden fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#182226]/55 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isSubmitting) onClose();
       }}
@@ -357,7 +357,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
       <section
         aria-labelledby="auth-title"
         aria-modal="true"
-        className="relative my-auto w-full max-w-md rounded-3xl bg-[#fcfaf6] p-7 shadow-2xl sm:p-10"
+        className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-sticky)] sm:p-10"
         role="dialog"
       >
         <button
@@ -371,7 +371,7 @@ function AuthModal({ initialMode = "signup", onClose }) {
         </button>
 
         <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#66816c]">
-          Welcome to elsewhere
+          Account access
         </p>
         <h2
           id="auth-title"
@@ -385,10 +385,10 @@ function AuthModal({ initialMode = "signup", onClose }) {
         </h2>
         <p className="mt-2 text-sm leading-6 text-[#686d64]">
           {isSignup
-            ? "Save the trips you love and plan your next escape."
+            ? "Create an account to request bookings and track their status."
             : mode === "reset"
               ? "Enter your registered email and we will send you a secure reset link."
-              : "Log in to pick up where your next adventure begins."}
+              : "Sign in to manage bookings and account updates."}
         </p>
 
         {mode !== "reset" && <button
