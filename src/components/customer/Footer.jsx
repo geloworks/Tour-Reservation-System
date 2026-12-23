@@ -118,37 +118,71 @@ function Footer() {
 
   return (
     <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-      <div className="mx-auto flex max-w-360 flex-col gap-5 px-5 py-7 text-[11px] text-[var(--text-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-14">
-        <Link
-          to="/"
-          className="flex items-center gap-2 font-serif text-lg font-semibold text-[var(--text-primary)]"
-        >
-          <BrandMark className="h-7 w-7 shrink-0" />
-          elsewhere
-        </Link>
-        <span>Tour departures and booking details. © 2025 elsewhere.</span>
-        <div className="flex flex-wrap gap-5 font-medium text-[var(--text-primary)]">
-          <Link to="/about" className="hover:text-[var(--accent-primary)]">About</Link>
-          <Link to="/booking-guide" className="hover:text-[var(--accent-primary)]">Booking guide</Link>
-          <Link to="/cancellation-policy" className="hover:text-[var(--accent-primary)]">Cancellations</Link>
-          <button
-            type="button"
-            onClick={() => {
-              setContactError("");
-              setContactSent(false);
-              setIsContactOpen(true);
-            }}
-            className="cursor-pointer transition-colors hover:text-[#315b47] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
+      <div className="mx-auto grid max-w-360 gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[1.5fr_1fr_1fr] lg:px-14 lg:py-12">
+        <div>
+          <Link
+            to="/"
+            className="flex items-center gap-2.5 font-serif text-xl font-semibold text-[var(--text-primary)]"
           >
-            Contact
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsTermsOpen(true)}
-            className="cursor-pointer transition-colors hover:text-[#315b47] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b47]"
-          >
-            Terms
-          </button>
+            <BrandMark className="h-8 w-8 shrink-0" />
+            elsewhere
+          </Link>
+          <p className="mt-4 max-w-sm text-sm leading-6 text-[var(--text-muted)]">
+            Tour departures, booking requests, and customer trip status in one place.
+          </p>
+          <div className="mt-5 space-y-2 text-sm">
+            <a
+              href="mailto:support@elsewhere.com"
+              className="block font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
+            >
+              support@elsewhere.com
+            </a>
+            <p className="text-[var(--text-muted)]">Philippines</p>
+          </div>
+        </div>
+
+        <nav aria-label="Footer navigation">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            Explore
+          </p>
+          <div className="mt-4 flex flex-col items-start gap-3 text-sm font-medium">
+            <Link to="/trips" className="hover:text-[var(--accent-primary)]">Tour departures</Link>
+            <Link to="/bookings" className="hover:text-[var(--accent-primary)]">My bookings</Link>
+            <Link to="/about" className="hover:text-[var(--accent-primary)]">About and booking guide</Link>
+          </div>
+        </nav>
+
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            Support
+          </p>
+          <div className="mt-4 flex flex-col items-start gap-3 text-sm font-medium">
+            <Link to="/cancellation-policy" className="hover:text-[var(--accent-primary)]">Cancellations and refunds</Link>
+            <button
+              type="button"
+              onClick={() => {
+                setContactError("");
+                setContactSent(false);
+                setIsContactOpen(true);
+              }}
+              className="cursor-pointer transition-colors hover:text-[var(--accent-primary)]"
+            >
+              Contact support
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTermsOpen(true)}
+              className="cursor-pointer transition-colors hover:text-[var(--accent-primary)]"
+            >
+              Terms of use
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="border-t border-[var(--border-subtle)]">
+        <div className="mx-auto flex max-w-360 flex-col gap-2 px-5 py-4 text-[11px] text-[var(--text-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-14">
+          <span>© 2025 Elsewhere</span>
+          <span>Tour booking and departure information</span>
         </div>
       </div>
       {isContactOpen && (

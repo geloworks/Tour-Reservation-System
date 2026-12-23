@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import Icon from "../common/Icon.jsx";
+import { Link } from "react-router-dom";
 
 function Hero({ tours = [], isLoading = false }) {
   const slides = useMemo(
@@ -36,108 +36,99 @@ function Hero({ tours = [], isLoading = false }) {
   }
 
   return (
-    <section className="relative w-full border-b border-[var(--border-subtle)] bg-[var(--bg-base)]">
-      <div className="mx-auto grid min-h-[620px] w-full max-w-360 items-stretch lg:grid-cols-[0.82fr_1.18fr]">
-        <div className="flex flex-col justify-center px-5 py-16 sm:px-8 lg:px-14">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-warm)]">
-            Scheduled tours
+    <section className="bg-[var(--bg-base)]">
+      <div className="mx-auto grid w-full max-w-360 lg:min-h-[620px] lg:grid-cols-[44%_56%]">
+        <div className="flex flex-col justify-center px-5 py-14 sm:px-8 lg:px-14 lg:py-16">
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-warm)]">
+            Philippine tour departures
           </p>
-          <h1 className="mt-5 max-w-[620px] font-serif text-[clamp(3.25rem,7vw,5.75rem)] leading-[1.02] tracking-[var(--tracking-display)] text-[var(--text-primary)]">
-            Choose a departure.
+          <h1 className="mt-5 max-w-[570px] font-serif text-[clamp(3rem,5vw,4.5rem)] leading-[1.04] tracking-[var(--tracking-display)] text-[var(--text-primary)]">
+            Find a departure
+            <span className="block italic text-[var(--accent-primary)]">that fits your dates.</span>
           </h1>
-          <p className="mt-6 max-w-[520px] text-[16px] leading-7 text-[var(--text-muted)]">
-            Review dates, capacity, itinerary, and price before sending a booking request.
+          <p className="mt-6 max-w-[470px] text-[15px] leading-7 text-[var(--text-muted)]">
+            Compare destinations, durations, group limits, and starting prices
+            before requesting a booking.
           </p>
-          <a
-            href="#experiences"
-            className="mt-8 inline-flex h-12 w-fit items-center justify-center rounded-[8px] bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white transition hover:bg-[#0C4A4A]"
-          >
-            Browse departures
-          </a>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link
+              to="/trips"
+              className="inline-flex h-12 items-center justify-center rounded-[8px] bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white transition hover:bg-[#0C4A4A]"
+            >
+              Explore tours
+            </Link>
+            <Link
+              to="/about"
+              className="inline-flex h-12 items-center justify-center rounded-[8px] border border-[var(--border-subtle)] px-5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+            >
+              How booking works
+            </Link>
+          </div>
         </div>
 
-        <div className="group relative min-h-[420px] overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:min-h-[620px] lg:border-l lg:border-t-0">
-        {slide ? (
-          <>
-            <img
-              src={slide.image}
-              alt={slide.imageAlt || slide.name}
-              fetchPriority="high"
-              onLoad={preloadNextSlide}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-            {slides.length > 1 && (
-              <div className="absolute right-5 top-5 flex gap-2 sm:right-7 sm:top-7">
-                <button
-                  type="button"
-                  aria-label="Previous tour package"
-                  onClick={showPreviousSlide}
-                  className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
-                >
-                  <span aria-hidden="true">←</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next tour package"
-                  onClick={showNextSlide}
-                  className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
-                >
-                  <span aria-hidden="true">→</span>
-                </button>
-              </div>
-            )}
-            <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-[var(--text-primary)] sm:bottom-7 sm:left-7 sm:right-7">
-              <div className="min-w-0">
-                <div className="text-[10px] font-semibold uppercase tracking-[2px] text-[var(--text-muted)]">
-                  {slide.place || "Destination to be announced"}
+        <div className="relative min-h-[420px] overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:min-h-full lg:border-l lg:border-t-0">
+          {slide ? (
+            <>
+              <img
+                src={slide.image}
+                alt={slide.imageAlt || slide.name}
+                fetchPriority="high"
+                onLoad={preloadNextSlide}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+              <div className="absolute bottom-5 left-5 right-5 grid items-end border border-[var(--border-subtle)] bg-[rgba(250,248,245,0.96)] p-5 sm:bottom-7 sm:left-7 sm:right-7 sm:grid-cols-[1fr_auto]">
+                <div className="min-w-0">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                    {slide.place || "Destination to be announced"}
+                  </p>
+                  <p
+                    aria-live="polite"
+                    className="mt-2 font-serif text-[28px] leading-[1.08] tracking-[var(--tracking-display)] text-[var(--text-primary)] sm:text-[34px]"
+                  >
+                    {slide.name || "Explore this trip"}
+                  </p>
                 </div>
-                <div
-                  aria-live="polite"
-                  className="mt-1 line-clamp-2 font-serif text-3xl tracking-[-0.7px] sm:text-4xl"
+                <Link
+                  to="/trips"
+                  aria-label={`View departures for ${slide.name || "this tour"}`}
+                  className="mt-4 flex h-11 items-center justify-center border-t border-[var(--border-subtle)] text-sm font-semibold text-[var(--accent-primary)] sm:ml-6 sm:mt-0 sm:min-w-28 sm:border-l sm:border-t-0"
                 >
-                  {slide.name || "Explore this trip"}
-                </div>
+                  View tour
+                </Link>
               </div>
-              <a
-                href="#experiences"
-                aria-label={`Discover ${slide.name || "this tour package"}`}
-                className="ml-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px] bg-white text-[var(--accent-primary)] transition hover:-translate-y-0.5"
-              >
-                <Icon name="arrow" />
-              </a>
-            </div>
-            {slides.length > 1 && (
-              <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5 sm:bottom-4">
-                {slides.map((item, index) => (
+              {slides.length > 1 && (
+                <div className="absolute right-5 top-5 flex border border-[var(--border-subtle)] bg-[var(--bg-surface)] sm:right-7 sm:top-7">
                   <button
-                    key={item.id || item.name}
                     type="button"
-                    aria-label={`Show tour ${index + 1}: ${item.name || item.place}`}
-                    aria-current={index === slideIndex ? "true" : undefined}
-                    onClick={() => setActiveSlide(index)}
-                    className={`h-1.5 rounded-full transition-all ${index === slideIndex ? "w-6 bg-white" : "w-1.5 bg-white/60 hover:bg-white/90"}`}
-                  />
-                ))}
+                    aria-label="Previous tour package"
+                    onClick={showPreviousSlide}
+                    className="flex h-10 w-10 items-center justify-center text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
+                  >
+                    <span aria-hidden="true">←</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next tour package"
+                    onClick={showNextSlide}
+                    className="-ml-px flex h-10 w-10 items-center justify-center border-l border-[var(--border-subtle)] text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
+                  >
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center px-8 text-center" role="status">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  {isLoading ? "Loading departures" : "No published departures"}
+                </p>
+                <p className="mt-3 font-serif text-3xl text-[var(--text-primary)]">
+                  {isLoading ? "Loading tour packages..." : "Tour departures will appear here."}
+                </p>
               </div>
-            )}
-          </>
-        ) : (
-          <div
-            className="absolute inset-0 flex items-center justify-center bg-[var(--bg-subtle)] px-8 text-center text-[var(--text-primary)]"
-            role="status"
-          >
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[var(--text-muted)]">
-                {isLoading ? "Loading departures" : "No departures published"}
-              </p>
-              <p className="mt-3 font-serif text-3xl italic">
-                {isLoading
-                  ? "Loading packages..."
-                  : "Published tours will appear here."}
-              </p>
             </div>
-          </div>
-        )}
+          )}
         </div>
       </div>
     </section>

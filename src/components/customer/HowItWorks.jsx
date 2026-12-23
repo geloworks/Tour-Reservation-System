@@ -8,23 +8,23 @@ function HowItWorks() {
   return (
     <section id="how-it-works" className="border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
       <div className="mx-auto grid max-w-360 gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[0.88fr_1.12fr] lg:items-center lg:gap-20 lg:px-14 lg:py-24">
-        <div className="relative min-h-75 overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-7 sm:min-h-100 sm:px-8 sm:py-9">
-          <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[var(--text-muted)]">
-            3-day sample itinerary
+        <div className="relative min-h-75 overflow-hidden border-y border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-7 sm:min-h-100 sm:px-8 sm:py-9">
+          <p className="font-mono text-[10px] uppercase tracking-[2px] text-[var(--text-muted)]">
+            Details shown per tour
           </p>
-          <div className="mt-6 space-y-0">
+          <dl className="mt-6">
             {[
-              ["Day 01", "07:00", "Departure and transfer"],
-              ["Day 02", "09:30", "Local activity and lunch"],
-              ["Day 03", "15:30", "Return transfer"],
-            ].map(([day, time, activity]) => (
-              <div key={day} className="grid grid-cols-[68px_56px_1fr] gap-3 border-l border-[var(--border-subtle)] pb-7 pl-5 last:pb-0">
-                <span className="text-xs font-semibold text-[var(--accent-primary)]">{day}</span>
-                <span className="font-mono text-xs text-[var(--text-muted)]">{time}</span>
-                <span className="text-sm text-[var(--text-primary)]">{activity}</span>
+              ["Departure", "Date, location, and meeting point"],
+              ["Schedule", "Trip duration and itinerary"],
+              ["Capacity", "Maximum group size"],
+              ["Terms", "Inclusions and cancellation policy"],
+            ].map(([term, detail]) => (
+              <div key={term} className="grid grid-cols-[100px_1fr] gap-4 border-t border-[var(--border-subtle)] py-4 first:border-t-0">
+                <dt className="text-xs font-semibold text-[var(--accent-primary)]">{term}</dt>
+                <dd className="text-sm text-[var(--text-primary)]">{detail}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </div>
         <div>
           <div className="mb-4 text-[10px] font-semibold uppercase tracking-[2px] text-[var(--text-muted)]">

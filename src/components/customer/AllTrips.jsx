@@ -90,17 +90,8 @@ function AllTrips({
       id="experiences"
       className="min-h-[65vh] scroll-mt-8 pb-20 sm:pb-24"
     >
-      <div className="relative isolate min-h-[250px] overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-base)] sm:min-h-[280px]">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-cover bg-[center_58%] md:bg-center"
-          style={{ backgroundImage: "url(https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1600&q=85)" }}
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[var(--bg-base)]/70"
-        />
-          <div className="relative z-10 mx-auto flex min-h-[250px] w-full max-w-360 flex-col justify-center px-5 py-5 sm:min-h-[280px] sm:px-8 sm:py-8 lg:px-14">
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className="mx-auto flex min-h-[220px] w-full max-w-360 flex-col justify-center px-5 py-10 sm:min-h-[260px] sm:px-8 lg:px-14">
             <Link
               to="/"
               className="mb-5 inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--accent-primary)] transition hover:text-[#0C4A4A]"
@@ -111,8 +102,8 @@ function AllTrips({
             <div className="mb-3 text-[10px] font-semibold uppercase tracking-[2px] text-[var(--text-muted)]">
               Tour departures
             </div>
-            <h1 className="font-serif text-4xl tracking-[var(--tracking-display)] text-[var(--text-primary)] [text-shadow:0_1px_10px_rgba(250,248,245,0.98)] sm:text-[46px]">
-              Browse <span className="italic text-[var(--accent-primary)]">all tours.</span>
+            <h1 className="font-serif text-4xl leading-[1.12] tracking-[var(--tracking-display)] text-[var(--text-primary)] sm:text-[52px]">
+              Find a departure.
             </h1>
             <p className="mt-3 max-w-120 text-[14px] leading-6 text-[var(--text-muted)]">
               Filter by destination, travel date, or price per person.
@@ -121,9 +112,9 @@ function AllTrips({
       </div>
 
       <div className="mx-auto mt-8 max-w-360 px-5 sm:mt-10 sm:px-8 lg:mt-12 lg:px-14">
-        <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+        <div className="border-y border-[var(--border-subtle)] bg-[var(--bg-surface)] py-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-          <label className="flex h-11 w-full items-center gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-base)] px-4 lg:max-w-72">
+          <label className="flex h-11 w-full items-center gap-2 px-1 lg:max-w-72">
             <Icon name="search" size={17} className="shrink-0 text-[var(--text-muted)]" />
             <input
               type="search"
@@ -134,8 +125,8 @@ function AllTrips({
               className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]"
             />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2 lg:flex-1 lg:grid-cols-4">
-            <label className="text-xs font-semibold text-[var(--text-primary)]">
+          <div className="grid gap-3 sm:grid-cols-2 lg:flex-1 lg:grid-cols-4 lg:divide-x lg:divide-[var(--border-subtle)]">
+            <label className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
               Destination
               <select
                 value={destination}
@@ -148,7 +139,7 @@ function AllTrips({
                 ))}
               </select>
             </label>
-            <label className="text-xs font-semibold text-[var(--text-primary)]">
+            <label className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
               Travel date from
               <input
                 type="date"
@@ -158,7 +149,7 @@ function AllTrips({
                 className="mt-1.5 h-11 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
               />
             </label>
-            <label className="text-xs font-semibold text-[var(--text-primary)]">
+            <label className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
               Travel date to
               <input
                 type="date"
@@ -168,7 +159,7 @@ function AllTrips({
                 className="mt-1.5 h-11 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
               />
             </label>
-            <div className="text-xs font-semibold text-[var(--text-primary)]">
+            <div className="text-xs font-semibold text-[var(--text-primary)] lg:px-4">
               Price per person
               <div className="mt-1.5 flex gap-2">
                 <label className="sr-only" htmlFor="trip-min-price">Minimum price</label>

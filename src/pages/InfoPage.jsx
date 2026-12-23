@@ -24,31 +24,23 @@ const pages = {
         body:
           "Administrators oversee users, operator applications, tours, bookings, refunds, reports, and platform activity.",
       },
-    ],
-  },
-  "/booking-guide": {
-    eyebrow: "Booking guide",
-    title: "What to check before requesting a tour.",
-    intro:
-      "A booking is confirmed only after the operator reviews the request and the applicable payment state is completed.",
-    sections: [
       {
-        title: "1. Compare the departure",
+        title: "Booking guide: compare the departure",
         body:
           "Check the destination, travel date, duration, itinerary, capacity, start time, meeting point, and price shown on the package.",
       },
       {
-        title: "2. Review the terms",
+        title: "Booking guide: review the terms",
         body:
           "Read the inclusions, exclusions, rules, and cancellation policy before continuing to checkout.",
       },
       {
-        title: "3. Complete the request",
+        title: "Booking guide: complete the request",
         body:
           "Sign in, choose the guest details and departure, then submit the booking and complete payment when required.",
       },
       {
-        title: "4. Track the status",
+        title: "Booking guide: track the status",
         body:
           "Open My Bookings or Notifications to check pending, confirmed, cancelled, completed, refunded, or modification states.",
       },

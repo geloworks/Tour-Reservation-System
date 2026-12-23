@@ -277,7 +277,7 @@ function Navbar() {
   }
 
   return (
-    <header className="relative z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-base)]">
+    <header className="relative z-20 bg-[var(--bg-base)]">
       <div className="mx-auto flex min-h-19 max-w-360 items-center justify-between gap-4 px-5 py-2 sm:px-8 lg:px-14">
         <Link
           to="/"
@@ -295,7 +295,6 @@ function Navbar() {
         >
           <Link to="/" className={linkClass("/")}>Home</Link>
           <Link to="/trips" className={linkClass("/trips")}>Explore Trips</Link>
-          <Link to="/booking-guide" className={linkClass("/booking-guide")}>Booking Guide</Link>
           <Link to="/about" className={linkClass("/about")}>About</Link>
           <Link to="/bookings" className={linkClass("/bookings")}>My Bookings</Link>
           {dashboardHref && (
@@ -408,13 +407,6 @@ function Navbar() {
           <Link to="/" onClick={closeMenu} className={linkClass("/")}>Home</Link>
           <Link to="/trips" onClick={closeMenu} className={linkClass("/trips")}>
             Explore Trips
-          </Link>
-          <Link
-            to="/booking-guide"
-            onClick={closeMenu}
-            className={linkClass("/booking-guide")}
-          >
-            Booking Guide
           </Link>
           <Link to="/about" onClick={closeMenu} className={linkClass("/about")}>
             About

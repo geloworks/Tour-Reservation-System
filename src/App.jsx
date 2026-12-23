@@ -207,8 +207,8 @@ function App() {
           <Route path="/payment" element={<Payment user={user} />} />
           <Route path="/bookings" element={<CustomerBookings />} />
           <Route path="/about" element={<InfoPage />} />
-          <Route path="/booking-guide" element={<InfoPage />} />
           <Route path="/cancellation-policy" element={<InfoPage />} />
+          <Route path="/booking-guide" element={<Navigate to="/about" replace />} />
           <Route
             path="/staff/*"
             element={

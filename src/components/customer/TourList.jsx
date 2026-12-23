@@ -38,12 +38,11 @@ function TourList({
     >
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[2px] text-[var(--text-muted)]">
+          <div className="mb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
             Upcoming departures
           </div>
-          <h2 className="font-serif text-4xl leading-[1.15] tracking-[var(--tracking-display)] sm:text-[46px]">
-            Available tours
-            <span className="italic text-[var(--accent-primary)]"> and schedules</span>
+          <h2 className="font-serif text-4xl leading-[1.12] tracking-[var(--tracking-display)] sm:text-[52px]">
+            Next on the calendar
           </h2>
           <p className="mt-3 max-w-120 text-[14px] leading-6 text-[var(--text-muted)]">
             Compare duration, group size, itinerary, and starting price.

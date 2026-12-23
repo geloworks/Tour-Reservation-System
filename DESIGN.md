@@ -2,6 +2,7 @@
 
 ## 1. Visual Direction
 * **Aesthetic:** Warm editorial travel journal meets utilitarian booking platform. Inspired by boutique hospitality sites and modern flight/stay search engines—clean, structured, and high-trust.
+* **Dial:** ENERGY 2 / RHYTHM 2 / MOTION 1. Editorial typography adds character, while booking controls remain compact and predictable.
 * **Density:** Balanced. Let destination photography breathe in hero and gallery sections, while keeping search bars, itinerary timelines, date pickers, and checkout summaries compact and scannable.
 * **Alignment:** Left-aligned by default for destination titles, itinerary details, policies, and pricing breakdowns.
 
@@ -37,6 +38,12 @@ Strictly use this warm, sunlit-paper and deep-ocean palette. **Ban** generic pur
 * **Specific & practical:** Lead with concrete travel details (e.g., *"3 Days / 2 Nights · Departs 07:00 AM · Free cancellation up to 48h prior"*).
 * **Ban travel & AI clichés:** Never use *"Unforgettable journey," "Hidden gem," "Wanderlust," "Seamless booking," "Elevate your travel,"* or *"Curated experiences."*
 * **No fake social proof:** Do not generate placeholder reviews like *"Sarah M. — Best trip ever! 5/5"* or fake counters like *"50,000+ happy travelers."* Use realistic sample tour metadata (e.g., max group size, language, difficulty level, included items).
+
+## 7. Avoidance
+* Avoid repeating the same full-width hero, card, and three-step-section pattern on every page.
+* Use section rhythm with one focal surface: a photograph, an itinerary, or a filter, not all three at once.
+* Use real product actions and metadata. Do not create decorative badges, fabricated statistics, or sample testimonials.
+* Use the Elsewhere wave mark consistently for the favicon and brand surfaces.
 
 ## 6. Verification Checklist
 - [ ] Zero generic SaaS gradients or purple/indigo accents.

@@ -40,19 +40,19 @@ function TourCard({
     || Boolean(bookingRestriction);
 
   return (
-    <article className="group min-w-0">
-      <div className="relative overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+    <article className="group flex min-w-0 flex-col border-b border-[var(--border-subtle)] pb-5">
+      <div className="relative overflow-hidden rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
         {tour.image ? (
           <img
             src={tour.image}
             alt={tour.imageAlt || tour.name}
             loading="lazy"
-            className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.035]"
+            className="aspect-[16/10] w-full object-cover transition duration-500 group-hover:scale-[1.02]"
           />
         ) : (
           <div
             aria-label={`${tour.name} destination placeholder`}
-            className="flex aspect-[4/3] items-center justify-center bg-[var(--accent-primary)] px-6 text-center text-white"
+            className="flex aspect-[16/10] items-center justify-center bg-[var(--accent-primary)] px-6 text-center text-white"
             role="img"
           >
             <span className="font-serif text-2xl italic">
@@ -60,32 +60,32 @@ function TourCard({
             </span>
           </div>
         )}
+        {tour.imageSource && (
+          <a
+            href={tour.imageSource}
+            target="_blank"
+            rel="noreferrer"
+            className="absolute bottom-2 left-2 rounded-[6px] border border-white/60 bg-[rgba(250,248,245,0.94)] px-2 py-1 text-[9px] text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--accent-primary)]"
+          >
+            Image source
+          </a>
+        )}
       </div>
-      {tour.imageSource && (
-        <a
-          href={tour.imageSource}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-1 block text-[10px] text-[#81827b] underline underline-offset-2 hover:text-[#315b47]"
-        >
-          Image source
-        </a>
-      )}
-      <div className="flex items-start justify-between gap-3 pt-3.5">
+      <div className="flex min-h-[132px] items-start justify-between gap-3 pt-4">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
             <Icon name="pin" size={13} className="text-[var(--accent-primary)]" />{" "}
             {tour.place}
           </div>
-          <h3 className="mt-1.5 font-serif text-[20px] leading-tight tracking-[-0.25px]">
+          <h3 className="mt-1.5 font-serif text-[22px] leading-tight tracking-[-0.02em]">
             {tour.name}
           </h3>
           {tour.operatorDisplayName && (
-            <p className="mt-1 text-[11px] text-[#59635b]">
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               Operated by <span className="font-semibold">{tour.operatorDisplayName}</span>
             </p>
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-2 flex flex-wrap items-center gap-1 font-mono text-[11px] text-[var(--text-muted)]">
             {tour.category && (
               <>
                 <span>{tour.category}</span>
@@ -108,7 +108,7 @@ function TourCard({
               {tour.rating}
             </div>
           )}
-          <div className="mt-2 text-[13px] font-semibold">
+          <div className="mt-2 font-mono text-[13px] font-medium tabular-nums">
             {hasDiscount && (
               <span className="mr-1.5 text-[11px] font-normal text-[var(--text-muted)] line-through">
                 {peso.format(originalStartingPrice)}
@@ -121,18 +121,19 @@ function TourCard({
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={() => onViewDetails(tour)}
-        className="mt-4 w-full rounded-[10px] border border-[var(--accent-primary)] px-5 py-3 text-[13px] font-semibold text-[var(--accent-primary)] transition hover:bg-[var(--bg-subtle)]"
-      >
-        View details
-      </button>
-      <button
-        type="button"
-        onClick={() => onBook(tour)}
-        disabled={bookingDisabled}
-        title={
+      <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+        <button
+          type="button"
+          onClick={() => onViewDetails(tour)}
+          className="h-11 rounded-[8px] border border-[var(--border-subtle)] px-4 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+        >
+          Details
+        </button>
+        <button
+          type="button"
+          onClick={() => onBook(tour)}
+          disabled={bookingDisabled}
+          title={
           bookingRestriction
             ? bookingRestriction
             : isOwnedByCurrentUser
@@ -146,15 +147,18 @@ function TourCard({
             : !tour.date
               ? "The operator has not scheduled a departure yet."
               : undefined
-        }
-        className="mt-2 w-full rounded-[10px] bg-[var(--accent-primary)] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#0C4A4A] disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {bookingRestriction
-          ? bookingLabel
-          : isOwnedByCurrentUser
-            ? "Your tour package"
-            : bookingLabel}
-      </button>
+          }
+          className="h-11 rounded-[8px] bg-[var(--accent-primary)] px-4 text-[13px] font-semibold text-white transition hover:bg-[#0C4A4A] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {bookingRestriction
+            ? bookingLabel
+            : isOwnedByCurrentUser
+              ? "Managed tour"
+              : bookingLabel === "Book this trip"
+                ? "Request booking"
+                : bookingLabel}
+        </button>
+      </div>
     </article>
   );
 }
