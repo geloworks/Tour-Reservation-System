@@ -624,7 +624,7 @@ function Customer() {
     || Boolean(user && isLoadingCustomerBookings);
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#fcfaf6] text-[#20231f]">
+    <div className="min-h-screen overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)]">
       <Navbar />
       <main>
         {isTourPage ? (
@@ -667,7 +667,7 @@ function Customer() {
       {detailsTour && (
         <div className={isTourPage
           ? "mx-auto max-w-6xl px-5 pb-24 pt-5 sm:px-8 sm:pt-7 lg:px-14"
-          : "fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/45 px-5 py-8"}>
+          : "fixed inset-0 z-50 flex items-center justify-center bg-[#182226]/55 px-5 py-8"}>
           {isTourPage && (
             <Link
               to="/trips"
@@ -683,19 +683,19 @@ function Customer() {
             aria-labelledby="tour-details-title"
             className={isTourPage
               ? "w-full"
-              : "max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"}
+              : "max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sticky)] sm:p-8"}
           >
             {isTourPage && (
-              <div className="overflow-hidden rounded-4xl bg-white p-2 shadow-[0_20px_70px_rgba(49,91,71,0.12)] sm:p-3">
+              <div className="overflow-hidden rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                 <TourGallery tour={detailsTour} />
               </div>
             )}
             <div className="mt-8 flex items-start justify-between gap-4 px-1 sm:mt-10 lg:px-2">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
                   Tour details
                 </p>
-                <h2 id="tour-details-title" className="mt-2 max-w-3xl font-serif text-4xl leading-[0.98] tracking-[-1.5px] sm:text-6xl">
+                <h2 id="tour-details-title" className="mt-3 max-w-3xl font-serif text-4xl leading-[1.08] tracking-[var(--tracking-display)] sm:text-[56px]">
                   {detailsTour.name}
                 </h2>
                 <p className="mt-3 flex items-center gap-1.5 text-sm text-[#7a7b75]">
@@ -713,8 +713,8 @@ function Customer() {
               </div>
             </div>
             <div className={isTourPage
-              ? "mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[#dfe7df] py-5 px-1 text-sm text-[#7a7b75] lg:px-2"
-              : "mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 px-1 text-sm text-[#7a7b75]"}>
+              ? "mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[var(--border-subtle)] py-5 px-1 text-sm text-[var(--text-muted)] lg:px-2"
+              : "mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 px-1 text-sm text-[var(--text-muted)]"}>
               {isTourPage && (
                 <>
                   <span>{detailsTour.days || 1} {(detailsTour.days || 1) === 1 ? "day" : "days"}</span>
@@ -731,16 +731,16 @@ function Customer() {
               : "mt-7 border-t border-[#e4e2db] pt-6"}>
               <div className={isTourPage ? "space-y-8" : ""}>
               {detailsTour.itineraries?.length > 0 && (
-                <section className={isTourPage ? "rounded-3xl border border-[#e3e9e3] bg-white p-6 shadow-sm sm:p-8" : "mb-7"}>
-                  <h3 className="font-serif text-2xl">Your itinerary and departure schedule</h3>
-                  {isTourPage && <p className="mt-2 text-sm text-[#7a7b75]">A thoughtful route through the places that make this trip special.</p>}
-                  <div className="mt-5 overflow-hidden rounded-2xl border border-[#e3e9e3]">
-                    <div className="flex flex-col justify-between gap-2 bg-[#dcebdd] px-4 py-3 sm:flex-row sm:items-center">
+                <section className={isTourPage ? "border-y border-[var(--border-subtle)] py-7 sm:py-8" : "mb-7"}>
+                  <h3 className="font-serif text-3xl">Itinerary and departure</h3>
+                  {isTourPage && <p className="mt-2 text-sm text-[var(--text-muted)]">Departure date and the scheduled stops for this tour.</p>}
+                  <div className="mt-5 overflow-hidden border border-[var(--border-subtle)]">
+                    <div className="flex flex-col justify-between gap-2 bg-[var(--bg-subtle)] px-4 py-4 sm:flex-row sm:items-center">
                       <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-[1.5px] text-[#71866f]">
+                        <p className="font-mono text-[10px] uppercase tracking-[1.5px] text-[var(--text-muted)]">
                           Departure date
                         </p>
-                        <p className="mt-1 text-sm font-semibold text-[#315b47]">
+                        <p className="mt-1 font-mono text-sm font-semibold text-[var(--text-primary)]">
                           {formatDepartureDate(detailsTour.date)}
                         </p>
                       </div>
@@ -748,9 +748,9 @@ function Customer() {
                         {detailsTour.date ? "Scheduled departure" : "Schedule to be announced"}
                       </span>
                     </div>
-                    <ol className="divide-y divide-[#e4e2db]">
+                    <ol className="divide-y divide-[var(--border-subtle)]">
                       {detailsTour.itineraries.map((stop, index) => (
-                      <li key={`${stop.landmark}-${index}`} className="flex items-start justify-between gap-4 bg-[#f8faf8] px-4 py-3 text-sm">
+                      <li key={`${stop.landmark}-${index}`} className="flex items-start justify-between gap-4 bg-[var(--bg-surface)] px-4 py-4 text-sm">
                         <span>
                           <span className="mr-2 text-xs font-semibold text-[#71866f]">
                             {stop.day ? `Day ${stop.day}` : String(index + 1).padStart(2, "0")}
@@ -768,17 +768,17 @@ function Customer() {
                 </section>
               )}
               {(detailsTour.description || detailsTour.inclusions?.length || detailsTour.exclusions?.length || detailsTour.rules || detailsTour.cancellationPolicy) && (
-                <section className="mb-7 space-y-5 rounded-xl border border-[#e4e2db] bg-white p-5">
-                  {detailsTour.description && <div><h3 className="font-serif text-2xl">About this trip</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#59635b]">{detailsTour.description}</p></div>}
-                  {detailsTour.inclusions?.length > 0 && <div><h4 className="text-xs font-semibold uppercase tracking-wide text-[#315b47]">Inclusions</h4><ul className="mt-2 list-inside list-disc text-sm leading-6 text-[#59635b]">{detailsTour.inclusions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-                  {detailsTour.exclusions?.length > 0 && <div><h4 className="text-xs font-semibold uppercase tracking-wide text-[#a24a43]">Exclusions</h4><ul className="mt-2 list-inside list-disc text-sm leading-6 text-[#59635b]">{detailsTour.exclusions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+                <section className="mb-7 space-y-6 border-b border-[var(--border-subtle)] pb-7">
+                  {detailsTour.description && <div><h3 className="font-serif text-3xl">About this tour</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--text-muted)]">{detailsTour.description}</p></div>}
+                  {detailsTour.inclusions?.length > 0 && <div><h4 className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--status-confirmed)]">Included</h4><ul className="mt-2 space-y-1 text-sm leading-6 text-[var(--text-primary)]">{detailsTour.inclusions.map((item) => <li key={item}>· {item}</li>)}</ul></div>}
+                  {detailsTour.exclusions?.length > 0 && <div><h4 className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--status-cancelled)]">Not included</h4><ul className="mt-2 space-y-1 text-sm leading-6 text-[var(--text-primary)]">{detailsTour.exclusions.map((item) => <li key={item}>· {item}</li>)}</ul></div>}
                   {detailsTour.rules?.ageLimit && <p className="text-sm text-[#59635b]"><strong>Age limits:</strong> {detailsTour.rules.ageLimit}</p>}
                   {detailsTour.rules?.whatToBring?.length > 0 && <p className="text-sm text-[#59635b]"><strong>What to bring:</strong> {detailsTour.rules.whatToBring.join(", ")}</p>}
                   {detailsTour.cancellationPolicy && <p className="text-sm text-[#59635b]"><strong>Cancellation policy:</strong> {detailsTour.cancellationPolicy} ({detailsTour.cancellationRefundPercentage}% refund)</p>}
                   {detailsTour.meetingPoint?.name && <p className="text-sm text-[#59635b]"><strong>Meeting point:</strong> {detailsTour.meetingPoint.name}{detailsTour.meetingPoint.country ? `, ${detailsTour.meetingPoint.country}` : ""}</p>}
                 </section>
               )}
-              <section className="mb-7 rounded-xl border border-[#e4e2db] bg-white p-5">
+              <section className="mb-7 border-y border-[var(--border-subtle)] py-7">
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                   <div>
                     <h3 className="font-serif text-2xl">Ratings & reviews</h3>
@@ -1037,13 +1037,22 @@ function Customer() {
               </section>
               </div>
               {isTourPage && (
-                <aside className="sticky top-6 rounded-3xl bg-[#315b47] p-6 text-white shadow-[0_18px_45px_rgba(49,91,71,0.2)] sm:p-7">
-                  <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#cfe0cf]">Ready to go?</p>
-                  <h3 className="mt-3 font-serif text-3xl leading-tight">Make this trip yours.</h3>
-                  <p className="mt-3 text-sm leading-6 text-[#dce9dc]">Reserve your spot and start planning your next memorable escape.</p>
-                  <div className="mt-6 border-t border-white/20 pt-5">
-                    <p className="text-xs text-[#cfe0cf]">From</p>
-                    <p className="mt-1 text-2xl font-semibold">{peso.format(getPackageStartingPrice(detailsTour))}<span className="ml-1 text-sm font-normal text-[#cfe0cf]">/ adult</span></p>
+                <aside className="sticky top-6 border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sticky)] sm:p-7">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">Booking summary</p>
+                  <h3 className="mt-3 font-serif text-3xl leading-[1.08]">Your departure</h3>
+                  <dl className="mt-5 border-t border-[var(--border-subtle)]">
+                    <div className="grid grid-cols-[1fr_auto] border-b border-[var(--border-subtle)] py-3">
+                      <dt className="text-xs text-[var(--text-muted)]">Departure</dt>
+                      <dd className="font-mono text-xs text-[var(--text-primary)]">{detailsTour.date ? formatDepartureDate(detailsTour.date) : "Date to be announced"}</dd>
+                    </div>
+                    <div className="grid grid-cols-[1fr_auto] border-b border-[var(--border-subtle)] py-3">
+                      <dt className="text-xs text-[var(--text-muted)]">Duration</dt>
+                      <dd className="font-mono text-xs text-[var(--text-primary)]">{detailsTour.days || 1} {(detailsTour.days || 1) === 1 ? "day" : "days"}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-5">
+                    <p className="text-xs text-[var(--text-muted)]">Starting from</p>
+                    <p className="mt-1 font-mono text-2xl font-semibold text-[var(--text-primary)]">{peso.format(getPackageStartingPrice(detailsTour))}<span className="ml-1 text-sm font-normal text-[var(--text-muted)]">/ adult</span></p>
                   </div>
                   <button
                     type="button"
@@ -1058,7 +1067,7 @@ function Customer() {
                         ? "You cannot book a package you manage."
                         : undefined)
                     }
-                    className="mt-6 w-full rounded-full bg-white px-5 py-3.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef4ed] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-6 w-full rounded-[8px] bg-[var(--accent-primary)] px-5 py-3.5 text-[13px] font-semibold text-white transition hover:bg-[#0C4A4A] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {detailsBookingButtonLabel}
                   </button>
@@ -1072,7 +1081,7 @@ function Customer() {
                 handleBook(detailsTour);
               }}
               disabled={detailsBookingDisabled}
-              className="mt-7 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-7 w-full rounded-[8px] bg-[var(--accent-primary)] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#0C4A4A] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {detailsBookingButtonLabel}
             </button>}

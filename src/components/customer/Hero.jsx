@@ -66,7 +66,7 @@ function Hero({ tours = [], isLoading = false }) {
           </div>
         </div>
 
-        <div className="relative min-h-[420px] overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:min-h-full lg:border-l lg:border-t-0">
+        <div className="relative min-h-[420px] overflow-hidden rounded-[6px] border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:min-h-full lg:border-l lg:border-t-0">
           {slide ? (
             <>
               <img

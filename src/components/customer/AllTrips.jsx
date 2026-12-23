@@ -1,8 +1,48 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import L from "leaflet";
 import Icon from "../common/Icon.jsx";
 import TourCard from "./TourCard.jsx";
 import { getPackageStartingPrice } from "../../utils/packagePricing.js";
+import { peso } from "../../utils/formatters.js";
+
+const tripMarkerIcon = L.divIcon({
+  className: "elsewhere-map-marker",
+  html: '<span aria-hidden="true"></span>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 28],
+  popupAnchor: [0, -26],
+});
+
+function getTourCoordinates(tour) {
+  const latitude = Number(tour.latitude ?? tour.lat);
+  const longitude = Number(tour.longitude ?? tour.lng);
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? [latitude, longitude]
+    : null;
+}
+
+function FitMapBounds({ tours }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const coordinates = tours
+      .map(getTourCoordinates)
+      .filter(Boolean);
+    if (!coordinates.length) {
+      map.setView([12.8797, 121.774], 6);
+      return;
+    }
+    if (coordinates.length === 1) {
+      map.setView(coordinates[0], 10);
+      return;
+    }
+    map.fitBounds(coordinates, { padding: [36, 36], maxZoom: 10 });
+  }, [map, tours]);
+
+  return null;
+}
 
 function AllTrips({
   tours,
@@ -16,6 +56,7 @@ function AllTrips({
 }) {
   const { search } = useLocation();
   const [activeCategory, setActiveCategory] = useState("All trips");
+  const [viewMode, setViewMode] = useState("grid");
   const [searchTerm, setSearchTerm] = useState(() =>
     new URLSearchParams(search).get("search") || "",
   );
@@ -237,23 +278,108 @@ function AllTrips({
         </div>
       ) : filteredTours.length > 0 ? (
         <>
-          <p className="mt-4 text-[12px] text-[var(--text-muted)]" aria-live="polite">
-            {filteredTours.length} {filteredTours.length === 1 ? "trip" : "trips"}
-          </p>
-          <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredTours.map((tour) => (
-              <TourCard
-                key={tour.id}
-                tour={tour}
-                isOwnedByCurrentUser={isOwnedByCurrentUser(tour)}
-                onBook={onBook}
-                onViewDetails={onViewDetails}
-                bookingStatus={getBookingStatus?.(tour) || ""}
-                isCheckingBookings={isCheckingBookings}
-                bookingRestriction={bookingRestriction}
-              />
-            ))}
+          <div className="mt-5 flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+            <p className="text-[12px] text-[var(--text-muted)]" aria-live="polite">
+              {filteredTours.length} {filteredTours.length === 1 ? "trip" : "trips"}
+            </p>
+            <div className="flex border border-[var(--border-subtle)]" role="group" aria-label="Choose trip view">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                aria-pressed={viewMode === "grid"}
+                className={`h-9 px-3 text-xs font-semibold ${viewMode === "grid" ? "bg-[var(--accent-primary)] text-white" : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"}`}
+              >
+                List
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("map")}
+                aria-pressed={viewMode === "map"}
+                className={`h-9 border-l border-[var(--border-subtle)] px-3 text-xs font-semibold ${viewMode === "map" ? "bg-[var(--accent-primary)] text-white" : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"}`}
+              >
+                Map
+              </button>
+            </div>
           </div>
+          {viewMode === "grid" ? (
+            <div className="mt-5 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredTours.map((tour) => (
+                <TourCard
+                  key={tour.id}
+                  tour={tour}
+                  isOwnedByCurrentUser={isOwnedByCurrentUser(tour)}
+                  onBook={onBook}
+                  onViewDetails={onViewDetails}
+                  bookingStatus={getBookingStatus?.(tour) || ""}
+                  isCheckingBookings={isCheckingBookings}
+                  bookingRestriction={bookingRestriction}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-5 overflow-hidden rounded-[6px] border border-[var(--border-subtle)]">
+              {filteredTours.some((tour) => getTourCoordinates(tour)) ? (
+                <MapContainer
+                  center={[12.8797, 121.774]}
+                  zoom={6}
+                  scrollWheelZoom
+                  className="h-[620px] w-full"
+                  aria-label="Map of available tour departures"
+                >
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  <FitMapBounds tours={filteredTours} />
+                  {filteredTours.map((tour) => {
+                    const coordinates = getTourCoordinates(tour);
+                    if (!coordinates) return null;
+                    return (
+                      <Marker key={tour.id} position={coordinates} icon={tripMarkerIcon}>
+                        <Popup>
+                          <div className="min-w-48">
+                            {tour.image && (
+                              <img
+                                src={tour.image}
+                                alt=""
+                                className="mb-3 h-24 w-full object-cover"
+                              />
+                            )}
+                            <p className="text-[11px] font-semibold uppercase text-[var(--text-muted)]">
+                              {tour.place || "Destination"}
+                            </p>
+                            <p className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                              {tour.name}
+                            </p>
+                            <p className="mt-2 text-xs text-[var(--text-muted)]">
+                              {tour.days ? `${tour.days} days · ` : ""}
+                              {peso.format(getPackageStartingPrice(tour))}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => onViewDetails(tour)}
+                              className="mt-3 h-9 w-full rounded-[6px] bg-[var(--accent-primary)] text-xs font-semibold text-white"
+                            >
+                              View details
+                            </button>
+                          </div>
+                        </Popup>
+                      </Marker>
+                    );
+                  })}
+                </MapContainer>
+              ) : (
+                <div className="flex h-[420px] items-center justify-center px-6 text-center">
+                  <div>
+                    <p className="font-serif text-2xl">No mapped destinations</p>
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">
+                      These results do not include saved map coordinates.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <div className="mt-5 rounded-[10px] border border-dashed border-[var(--border-subtle)] px-6 py-14 text-center">
