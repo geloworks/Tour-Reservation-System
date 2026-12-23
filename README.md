@@ -1,8 +1,8 @@
 # Elsewhere
 
-Elsewhere is a tour and travel booking platform. Customers can browse tour packages, check their maximum capacity, request bookings, and pay securely through Stripe. Tour operators manage packages, departures, and customer bookings; administrators manage platform operations.
+Elsewhere is a responsive tour and travel booking platform. Travelers browse published packages, filter and locate departures on a map, compare itineraries and prices, submit bookings, complete Stripe payments, and manage cancellations or modifications. Tour operators manage assigned packages and departures. Administrators oversee users, applications, packages, bookings, refunds, reviews, and system activity.
 
-The application uses React and Vite, Firebase Authentication and Cloud Firestore, and a separate Express API for privileged operations such as payment processing.
+The application uses React and Vite, Firebase Authentication and Cloud Firestore, Leaflet and OpenStreetMap, Stripe, and a separate Express API for privileged operations.
 
 ## Technology stack
 
@@ -11,21 +11,34 @@ The application uses React and Vite, Firebase Authentication and Cloud Firestore
 - Firebase Authentication and Cloud Firestore
 - Express 5 with Firebase Admin
 - Stripe Payment Element, PaymentIntents, Refunds, and webhooks
+- Leaflet 1.9 and React Leaflet 5
 - OpenTripMap place search
+- Nominatim reverse geocoding for package map selection
 - jsPDF ticket generation
+- MUI icons and Emotion
+- OxcLinter for frontend and backend linting
 
 For system design, runtime boundaries, data collections, and payment trust boundaries, see [ARCHITECTURE.md](./ARCHITECTURE.md).
 
+For the visual system, typography, palette, and component patterns, see [DESIGN.md](./DESIGN.md).
+
 ## Features
 
-- Customer tour discovery, package details, and booking flow
+- Customer tour discovery with destination, date, category, and price filters
+- Interactive Leaflet map with Philippines bounds and OpenStreetMap tiles
+- Package details with gallery, itinerary, meeting point, policies, inclusions, exclusions, and reviews
 - Tour capacity display and capacity-aware reservations
 - Stripe Payment Element checkout
 - Customer booking history, notifications, and modification requests
-- Operator package management, departure scheduling, and status tracking
+- Operator package management with map-based destination selection
+- Departure scheduling, status updates, and customer lists
 - Customer lists for active and completed departures
 - Admin management for packages, users, operators, booking requests, and refunds
 - Staff earnings and booking reports
+- Operator application submission and administrator review
+- Recent activity logging for authentication, profile, booking, package, review, refund, and administrative actions
+- Printable and downloadable booking tickets
+- Public About, Booking Guide, Cancellation Policy, and contact pages
 
 ## Repository structure
 
@@ -36,6 +49,7 @@ For system design, runtime boundaries, data collections, and payment trust bound
 - `src/services/` contains Firebase, OpenTripMap, Stripe, and domain services
 - `src/utils/` contains shared formatting and booking helpers
 - `server/` contains the Express API, Firebase Admin setup, and Stripe flows
+- `DESIGN.md` defines the visual direction, palette, typography, and component patterns
 - `ARCHITECTURE.md` describes system design and payment trust boundaries
 
 ## Requirements
@@ -89,6 +103,26 @@ Use the Firebase Authentication accounts below for local testing. Keep any passw
 
 - Admin: `admin@gmail.com`
 - Tour operator: `touroperator@gmail.com`
+
+## Main routes
+
+### Customer
+
+- `/` - Homepage and featured departures
+- `/trips` - Search, filter, list, and map tour departures
+- `/tour/:tourId` - Tour details, itinerary, reviews, and booking summary
+- `/bookings` - Booking history and cancellations
+- `/notifications` - Booking and application notifications
+- `/profile` - Customer profile settings
+- `/operator-application` - Tour operator application
+- `/payment` - Stripe checkout
+- `/about` - About Elsewhere and the booking guide
+- `/cancellation-policy` - Cancellation and refund information
+
+### Workspaces
+
+- `/admin/*` - Administrator workspace
+- `/staff/*` - Tour operator workspace
 
 
 ## Local development
@@ -161,4 +195,5 @@ npm run lint --prefix server
 
 ## Additional documentation
 
+- [DESIGN.md](./DESIGN.md) documents the visual system and UI components.
 - [ARCHITECTURE.md](./ARCHITECTURE.md) documents the system design and payment flow.

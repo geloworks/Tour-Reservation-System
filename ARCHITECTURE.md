@@ -11,12 +11,15 @@ Elsewhere is a client-server tour booking application:
 - An Express API performs privileged operations with Firebase Admin and Stripe.
 - Stripe handles hosted checkout and sends signed webhook events for payment and refund state changes.
 - OpenTripMap provides place and meeting-point search data in package management flows.
+- Leaflet and React Leaflet provide customer, admin, and package-location map views using OpenStreetMap tiles.
+- Nominatim reverse geocoding converts a selected map pin into place and country fields.
 
 ```text
 Browser (React/Vite)
   |-- Firebase Auth
   |-- Firestore reads/writes
   |-- Stripe.js / Stripe Elements
+  |-- Leaflet / OpenStreetMap
   `-- HTTP + Firebase ID bearer token --> Express API
                                             |-- Firebase Admin
                                             |-- Firestore
@@ -38,6 +41,8 @@ The UI is organized by responsibility:
 - `src/services/firebase/` contains Firebase initialization and direct Firestore/authentication operations.
 - `src/services/stripePayments.js` communicates with privileged payment, review, and voting endpoints.
 - `src/services/places/opentripmap.js` integrates place search.
+- `src/components/customer/AllTrips.jsx` combines list and Philippines-bounded map views.
+- `src/components/admin/AdminPackageWizard.jsx` and the shared operator wizard use place search and map pin selection.
 - `src/utils/` contains booking, pricing, formatting, itinerary, notification, and cancellation helpers.
 
 Routing uses lazy-loaded pages. Administrative and staff routes require the corresponding authenticated role; unauthorized users are redirected to the customer area.
@@ -85,7 +90,9 @@ The main application collections are:
 | `operatorApplications` | Tour operator application and review status |
 | `reviews` | Submitted booking reviews and rating aggregates |
 | `helpfulVotes` / `notHelpfulVotes` | Per-user review vote subcollections |
-| `activities` | Platform activity/audit records |
+| `activities` | Authentication, profile, package, booking, review, refund, operator, and administrative audit records |
+| `contactMessages` | Messages submitted through the footer contact form |
+| `reviewReports` | Customer reports for reviews awaiting moderator action |
 | Nested fields on `bookings` and `users` | Notification history, modification notices, and departure notices |
 
 Booking and package fields are used in their existing, backward-compatible forms. Some package references use `packageId` and others use `tourId`; the backend and capacity services account for both forms.
@@ -129,6 +136,37 @@ Tour operators manage packages assigned to them through `/api/operator/tours`. T
 - Review booking reschedules
 
 Completing a departure updates active bookings and appends completion notifications. A reschedule approval updates the package schedule and must not be assumed to cancel or refund existing bookings.
+
+Package creation uses a five-step wizard for package details, itinerary, policies, pricing, and images.
+
+The destination step supports two coordinate sources:
+
+1. OpenTripMap place search, with matching place IDs and coordinates.
+2. A Leaflet map pin inside the Philippines viewport, followed by Nominatim reverse geocoding.
+
+The selected place is written into `place`, `placeName`, `country`, `placeId`, `latitude`, `longitude`, `lat`, and `lng` package fields.
+
+Explore Trips and the administrator package workspace use the same Leaflet/OpenStreetMap stack and Philippines bounds.
+
+## Activity and audit flow
+
+The `activities` collection records meaningful actions from customers, operators, and administrators.
+
+Frontend and server activity writers cover:
+
+- Account creation, login, logout, password change, and profile update
+- Booking checkout start and cancellation
+- Payment booking creation
+- Cancellation and modification requests
+- Tour package creation and updates
+- Departure scheduling and status changes
+- Operator application submission and decisions
+- Review submission and helpful/not-helpful votes
+- Review reports and moderation
+- Contact messages
+- User, category, refund, and package administration actions
+
+The admin dashboard listens to the `activities` collection and displays the newest entries in reverse chronological order.
 
 ## Security boundaries
 
