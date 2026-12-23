@@ -1,7 +1,6 @@
 import { doc, getDoc } from "firebase/firestore";
 import { jsPDF } from "jspdf";
 import { useEffect, useState } from "react";
-import logo from "../../assets/logo-128.jpg";
 import BrandMark from "../common/BrandMark.jsx";
 import { db } from "../../services/firebase/firebase.js";
 import { peso } from "../../utils/formatters.js";
@@ -214,8 +213,7 @@ function PrintableTicket({ booking, onClose }) {
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
       const coverHeight = 32;
-      const [logoData, packageData, itineraryImages] = await Promise.all([
-        imageToJpegDataUrl(logo),
+      const [packageData, itineraryImages] = await Promise.all([
         imageToJpegDataUrl(packageImage, pageWidth / coverHeight),
         Promise.all(visibleItinerary.map((stop) => imageToJpegDataUrl(stop.image))),
       ]);
@@ -238,16 +236,30 @@ function PrintableTicket({ booking, onClose }) {
       pdf.setFillColor(255, 255, 255);
       pdf.setDrawColor(...border);
       pdf.roundedRect(logoX, logoY, 13, 13, 3, 3, "F");
-      if (logoData) {
-        addPdfImage(pdf, logoData, logoX + 0.5, logoY + 0.5, 12, 12);
-      } else {
-        pdf.setFillColor(...green);
-        pdf.circle(logoX + 6.5, logoY + 6.5, 4.5, "F");
-        pdf.setFont("times", "bold");
-        pdf.setFontSize(9);
-        pdf.setTextColor(255, 255, 255);
-        pdf.text("e", logoX + 6.5, logoY + 9.5, { align: "center" });
-      }
+      pdf.setFillColor(...green);
+      pdf.circle(logoX + 6.5, logoY + 6.5, 6.5, "F");
+      pdf.setDrawColor(255, 255, 255);
+      pdf.setLineWidth(0.55);
+      [4.7, 6.5, 8.3].forEach((offset) => {
+        pdf.line(
+          logoX + 2.8,
+          logoY + offset,
+          logoX + 4.8,
+          logoY + offset - 0.8,
+        );
+        pdf.line(
+          logoX + 4.8,
+          logoY + offset - 0.8,
+          logoX + 7,
+          logoY + offset + 0.8,
+        );
+        pdf.line(
+          logoX + 7,
+          logoY + offset + 0.8,
+          logoX + 10.2,
+          logoY + offset - 0.2,
+        );
+      });
       pdf.setFont("times", "normal");
       pdf.setFontSize(18);
       pdf.setTextColor(...green);

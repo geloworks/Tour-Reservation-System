@@ -97,12 +97,9 @@ The server can load Firebase service-account credentials from `FIREBASE_SERVICE_
 Never expose `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or Firebase service-account credentials to the browser or commit them to source control. `.env.local` and `server/.env` are ignored by Git. The `VITE_` prefix makes values available to frontend code; only use it for public client configuration.
 Do not store administrator or operator passwords in this README or other version-controlled files. Create and manage those accounts in Firebase Authentication and share credentials through a secure channel.
 
-## Demo accounts
+## Local account setup
 
-Use the Firebase Authentication accounts below for local testing. Keep any passwords in a secure out-of-band channel and do not commit them to the repository.
-
-- Admin: `admin@gmail.com`
-- Tour operator: `touroperator@gmail.com`
+Create separate Firebase Authentication accounts for local testing. Use the appropriate Firebase custom claim or `users/{uid}.role` value for administrator or tour-operator access. Keep passwords, private keys, and service-account data out of the repository.
 
 ## Main routes
 
