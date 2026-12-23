@@ -10,8 +10,8 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../../services/firebase/firebase.js";
 import Icon from "../common/Icon.jsx";
+import BrandMark from "../common/BrandMark.jsx";
 import LogoutModal from "../common/LogoutModal.jsx";
-import logo from "../../assets/logo-128.jpg";
 import { recordActivity } from "../../services/firebase/activity.js";
 import { getUserDisplayName } from "../../utils/adminUtils.js";
 import { getBookingNotificationHistory } from "../../utils/bookingNotificationHistory.js";
@@ -247,10 +247,10 @@ function Navbar() {
     .map((part) => part[0].toUpperCase())
     .join("");
   const linkClass = (path) =>
-    `whitespace-nowrap text-[13px] transition ${
+    `whitespace-nowrap border-b pb-1 text-[13px] transition ${
       currentPath === path
-        ? "font-semibold text-[#315b47]"
-        : "font-medium text-[#565a53] hover:text-[#315b47]"
+    ? "border-[var(--accent-primary)] font-semibold text-[var(--accent-primary)]"
+    : "border-transparent font-medium text-[var(--text-primary)] hover:border-[var(--border-subtle)] hover:text-[var(--accent-primary)]"
     }`;
 
   async function handleSignOut() {
@@ -277,14 +277,14 @@ function Navbar() {
   }
 
   return (
-    <header className="relative z-20 border-b border-[#eae7e0] bg-[#fcfaf6]">
+    <header className="relative z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-base)]">
       <div className="mx-auto flex min-h-19 max-w-360 items-center justify-between gap-4 px-5 py-2 sm:px-8 lg:px-14">
         <Link
           to="/"
           aria-label="Elsewhere home"
           className="flex w-fit shrink-0 items-center gap-2.5"
         >
-          <img src={logo} alt="" className="h-9 w-9 rounded-full object-cover" />
+          <BrandMark className="h-9 w-9 shrink-0" />
           <span className="font-serif text-[25px] font-semibold tracking-[-1.1px]">
             elsewhere
           </span>
@@ -295,6 +295,8 @@ function Navbar() {
         >
           <Link to="/" className={linkClass("/")}>Home</Link>
           <Link to="/trips" className={linkClass("/trips")}>Explore Trips</Link>
+          <Link to="/booking-guide" className={linkClass("/booking-guide")}>Booking Guide</Link>
+          <Link to="/about" className={linkClass("/about")}>About</Link>
           <Link to="/bookings" className={linkClass("/bookings")}>My Bookings</Link>
           {dashboardHref && (
             <Link to={dashboardHref} className={linkClass(dashboardHref)}>
@@ -381,7 +383,7 @@ function Navbar() {
                 Log in
               </button>
               <button
-                className="rounded-full border border-[#315b47] px-4 py-2.5 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef2ed]"
+                className="rounded-[8px] border border-[var(--accent-primary)] px-4 py-2.5 text-[13px] font-semibold text-[var(--accent-primary)] transition hover:bg-[var(--bg-subtle)]"
                 onClick={() => setAuthMode("signup")}
                 type="button"
               >
@@ -406,6 +408,16 @@ function Navbar() {
           <Link to="/" onClick={closeMenu} className={linkClass("/")}>Home</Link>
           <Link to="/trips" onClick={closeMenu} className={linkClass("/trips")}>
             Explore Trips
+          </Link>
+          <Link
+            to="/booking-guide"
+            onClick={closeMenu}
+            className={linkClass("/booking-guide")}
+          >
+            Booking Guide
+          </Link>
+          <Link to="/about" onClick={closeMenu} className={linkClass("/about")}>
+            About
           </Link>
           <Link to="/bookings" onClick={closeMenu} className={linkClass("/bookings")}>
             My Bookings

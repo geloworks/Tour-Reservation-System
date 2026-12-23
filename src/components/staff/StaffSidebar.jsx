@@ -11,7 +11,7 @@ import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
-import logo from "../../assets/logo-128.jpg";
+import BrandMark from "../common/BrandMark.jsx";
 
 const sectionRoutes = {
   Dashboard: "dashboard",
@@ -89,7 +89,7 @@ function StaffSidebar({
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-20 flex-col border-r border-[#e3e9e3] bg-white md:w-64">
       <div className="flex items-center justify-center gap-3 px-3 py-7 md:justify-start md:px-7">
-        <img src={logo} alt="" className="h-9 w-9 rounded-xl object-cover" />
+        <BrandMark className="h-9 w-9 shrink-0" />
         <span className="hidden font-serif text-2xl font-semibold md:inline">
           elsewhere
         </span>

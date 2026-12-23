@@ -7,7 +7,8 @@ import {
   getDoc,
   serverTimestamp,
 } from "firebase/firestore";
-import logo from "../../assets/logo-128.jpg";
+import BrandMark from "../common/BrandMark.jsx";
+import { Link } from "react-router-dom";
 import { auth, db } from "../../services/firebase/firebase.js";
 
 function splitFullName(name = "") {
@@ -116,20 +117,20 @@ function Footer() {
   }
 
   return (
-    <footer className="border-t border-[#eae7e0]">
-      <div className="mx-auto flex max-w-360 flex-col gap-5 px-5 py-7 text-[11px] text-[#81827b] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-14">
-        <a
-          href="#"
-          className="flex items-center gap-2 font-serif text-lg font-semibold text-[#303630]"
+    <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <div className="mx-auto flex max-w-360 flex-col gap-5 px-5 py-7 text-[11px] text-[var(--text-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-14">
+        <Link
+          to="/"
+          className="flex items-center gap-2 font-serif text-lg font-semibold text-[var(--text-primary)]"
         >
-          <img src={logo} alt="" className="h-7 w-7 rounded-full object-cover" />
+          <BrandMark className="h-7 w-7 shrink-0" />
           elsewhere
-        </a>
-        <span>Small trips. Big feelings. © 2025 elsewhere.</span>
-        <div className="flex gap-5 font-medium text-[#60635d]">
-          <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="hover:text-[#315b47]">
-            Instagram
-          </a>
+        </Link>
+        <span>Tour departures and booking details. © 2025 elsewhere.</span>
+        <div className="flex flex-wrap gap-5 font-medium text-[var(--text-primary)]">
+          <Link to="/about" className="hover:text-[var(--accent-primary)]">About</Link>
+          <Link to="/booking-guide" className="hover:text-[var(--accent-primary)]">Booking guide</Link>
+          <Link to="/cancellation-policy" className="hover:text-[var(--accent-primary)]">Cancellations</Link>
           <button
             type="button"
             onClick={() => {
@@ -152,7 +153,7 @@ function Footer() {
       </div>
       {isContactOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#182226]/55 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !isSending) {
               setIsContactOpen(false);
@@ -163,7 +164,7 @@ function Footer() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="contact-title"
-            className="w-full max-w-lg rounded-2xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"
+            className="w-full max-w-lg rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sticky)] sm:p-8"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -290,7 +291,7 @@ function Footer() {
       )}
       {isTermsOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#20231f]/55 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#182226]/55 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setIsTermsOpen(false);
           }}
@@ -299,7 +300,7 @@ function Footer() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="terms-title"
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-[#fcfaf6] p-6 shadow-2xl sm:p-8"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sticky)] sm:p-8"
           >
             <div className="flex items-start justify-between gap-4">
               <div>

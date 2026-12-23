@@ -38,10 +38,10 @@ function TourGallery({ tour }) {
 
   if (!images.length) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-2xl bg-[radial-gradient(circle_at_top_left,#b8cbb8,#315b47)] px-6 text-center text-white sm:h-80">
+      <div className="flex h-64 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--accent-primary)] px-6 text-center text-white sm:h-80">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[2px] text-[#dce9dc]">
-            {tour.place || "Explore somewhere new"}
+            {tour.place || "Destination to be announced"}
           </p>
           <p className="mt-3 font-serif text-3xl italic">{tour.name}</p>
         </div>
@@ -58,7 +58,7 @@ function TourGallery({ tour }) {
 
   return (
     <div className="space-y-3">
-      <div className="group relative overflow-hidden rounded-2xl bg-[#e8eee7]">
+      <div className="group relative overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
         <button
           type="button"
           onClick={() => setIsFullscreenOpen(true)}
@@ -71,7 +71,7 @@ function TourGallery({ tour }) {
             className="h-64 w-full object-cover transition duration-500 sm:h-96"
           />
         </button>
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-5 pb-5 pt-16">
+        <div className="absolute inset-x-0 bottom-0 bg-[rgba(24,34,38,0.72)] px-5 pb-5 pt-4">
           <p className="text-xs text-white/75">
             {activeIndex + 1} of {images.length}
           </p>

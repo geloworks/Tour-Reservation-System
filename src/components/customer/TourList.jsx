@@ -38,28 +38,28 @@ function TourList({
     >
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[2px] text-[#71866f]">
-            The good stuff
+          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[2px] text-[var(--text-muted)]">
+            Upcoming departures
           </div>
-          <h2 className="font-serif text-4xl tracking-[-1.3px] sm:text-[46px]">
-            Trips with a little more{" "}
-            <span className="italic text-[#71866f]">feeling.</span>
+          <h2 className="font-serif text-4xl leading-[1.15] tracking-[var(--tracking-display)] sm:text-[46px]">
+            Available tours
+            <span className="italic text-[var(--accent-primary)]"> and schedules</span>
           </h2>
-          <p className="mt-3 max-w-120 text-[14px] leading-6 text-[#7a7b75]">
-            Not just somewhere to go. A reason to remember it.
+          <p className="mt-3 max-w-120 text-[14px] leading-6 text-[var(--text-muted)]">
+            Compare duration, group size, itinerary, and starting price.
           </p>
         </div>
         <Link
           to="/trips"
-          className="hidden items-center gap-2 pb-1 text-[13px] font-semibold text-[#315b47] transition hover:gap-3 sm:flex"
+          className="hidden items-center gap-2 border-b border-[var(--accent-primary)] pb-1 text-[13px] font-semibold text-[var(--accent-primary)] transition hover:gap-3 sm:flex"
         >
           See all trips <Icon name="arrowRight" size={17} />
         </Link>
       </div>
 
       {isLoading ? (
-        <p className="mt-8 text-sm text-[#7a7b75]" role="status">
-          Finding your next adventure...
+        <p className="mt-8 text-sm text-[var(--text-muted)]" role="status">
+          Loading available departures...
         </p>
       ) : featuredTours.length > 0 ? (
         <div className="mt-8 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -77,17 +77,17 @@ function TourList({
           ))}
         </div>
       ) : (
-        <div className="mt-8 rounded-xl border border-dashed border-[#d8d9cf] px-6 py-14 text-center">
-          <Icon name="search" size={24} className="mx-auto text-[#71866f]" />
+        <div className="mt-8 rounded-[10px] border border-dashed border-[var(--border-subtle)] px-6 py-14 text-center">
+          <Icon name="search" size={24} className="mx-auto text-[var(--text-muted)]" />
           <h3 className="mt-3 font-serif text-2xl">New trips are on their way</h3>
-          <p className="mt-2 text-sm text-[#7a7b75]">
-            Stay tuned for exciting adventures. We&apos;re adding more trips soon.
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
+            New tour packages will appear here when operators publish a departure.
           </p>
         </div>
       )}
       <Link
         to="/trips"
-        className="mt-7 flex items-center justify-center gap-2 text-[13px] font-semibold text-[#315b47] sm:hidden"
+        className="mt-7 flex items-center justify-center gap-2 border-b border-[var(--accent-primary)] text-[13px] font-semibold text-[var(--accent-primary)] sm:hidden"
       >
         See all trips <Icon name="arrowRight" size={17} />
       </Link>

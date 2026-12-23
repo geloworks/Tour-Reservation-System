@@ -20,9 +20,6 @@ function TourCard({
   const hasDiscount = Number.isFinite(discountValue)
     && discountValue > 0
     && startingPrice < originalStartingPrice;
-  const discountLabel = tour.discount?.type === "percent"
-    ? `${Math.min(discountValue, 100)}% OFF`
-    : "PROMO";
   const bookingLabel = bookingRestriction
     ? bookingRestriction === "Admin accounts cannot book trips."
       ? "Admin booking unavailable"
@@ -44,32 +41,24 @@ function TourCard({
 
   return (
     <article className="group min-w-0">
-      <div className="relative overflow-hidden rounded-[5px] bg-[#eeece5]">
+      <div className="relative overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
         {tour.image ? (
           <img
             src={tour.image}
             alt={tour.imageAlt || tour.name}
             loading="lazy"
-            className="aspect-[1.29/1] w-full object-cover transition duration-500 group-hover:scale-[1.035]"
+            className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.035]"
           />
         ) : (
           <div
             aria-label={`${tour.name} destination placeholder`}
-            className="flex aspect-[1.29/1] items-center justify-center bg-[radial-gradient(circle_at_top_left,#b8cbb8,#315b47)] px-6 text-center text-white"
+            className="flex aspect-[4/3] items-center justify-center bg-[var(--accent-primary)] px-6 text-center text-white"
             role="img"
           >
             <span className="font-serif text-2xl italic">
-              {tour.place || "Explore somewhere new"}
+              {tour.place || "Destination to be announced"}
             </span>
           </div>
-        )}
-        <span className="absolute left-3.5 top-3.5 rounded-full bg-[#fcfaf6]/95 px-3 py-1.5 text-[10px] font-semibold text-[#435442]">
-          {tour.category}
-        </span>
-        {hasDiscount && (
-          <span className="absolute right-3.5 top-3.5 rounded-full bg-[#a24a43] px-3 py-1.5 text-[10px] font-bold tracking-wide text-white shadow-sm">
-            {discountLabel}
-          </span>
         )}
       </div>
       {tour.imageSource && (
@@ -84,8 +73,8 @@ function TourCard({
       )}
       <div className="flex items-start justify-between gap-3 pt-3.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#81827b]">
-            <Icon name="pin" size={13} className="text-[#788978]" />{" "}
+          <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+            <Icon name="pin" size={13} className="text-[var(--accent-primary)]" />{" "}
             {tour.place}
           </div>
           <h3 className="mt-1.5 font-serif text-[20px] leading-tight tracking-[-0.25px]">
@@ -96,7 +85,13 @@ function TourCard({
               Operated by <span className="font-semibold">{tour.operatorDisplayName}</span>
             </p>
           )}
-          <div className="mt-2 text-[11px] text-[#81827b]">
+          <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-[var(--text-muted)]">
+            {tour.category && (
+              <>
+                <span>{tour.category}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             {tour.days} {Number(tour.days) === 1 ? "day" : "days"}
             <span className="px-1">·</span>
             {tour.date || "Departure date to be announced"}
@@ -115,13 +110,13 @@ function TourCard({
           )}
           <div className="mt-2 text-[13px] font-semibold">
             {hasDiscount && (
-              <span className="mr-1.5 text-[11px] font-normal text-[#81827b] line-through">
+              <span className="mr-1.5 text-[11px] font-normal text-[var(--text-muted)] line-through">
                 {peso.format(originalStartingPrice)}
               </span>
             )}
-            <span className={hasDiscount ? "text-[#a24a43]" : ""}>
+            <span className={hasDiscount ? "text-[var(--accent-warm)]" : ""}>
               {peso.format(startingPrice)}
-              <span className="font-normal text-[#81827b]"> / adult</span>
+              <span className="font-normal text-[var(--text-muted)]"> / adult</span>
             </span>
           </div>
         </div>
@@ -129,7 +124,7 @@ function TourCard({
       <button
         type="button"
         onClick={() => onViewDetails(tour)}
-        className="mt-4 w-full rounded-full border border-[#315b47] px-5 py-3 text-[13px] font-semibold text-[#315b47] transition hover:bg-[#eef2ed]"
+        className="mt-4 w-full rounded-[10px] border border-[var(--accent-primary)] px-5 py-3 text-[13px] font-semibold text-[var(--accent-primary)] transition hover:bg-[var(--bg-subtle)]"
       >
         View details
       </button>
@@ -152,7 +147,7 @@ function TourCard({
               ? "The operator has not scheduled a departure yet."
               : undefined
         }
-        className="mt-2 w-full rounded-full bg-[#315b47] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#244936] disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-2 w-full rounded-[10px] bg-[var(--accent-primary)] px-5 py-3 text-[13px] font-semibold text-white transition hover:bg-[#0C4A4A] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {bookingRestriction
           ? bookingLabel

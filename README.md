@@ -4,6 +4,18 @@ Elsewhere is a tour and travel booking platform. Customers can browse tour packa
 
 The application uses React and Vite, Firebase Authentication and Cloud Firestore, and a separate Express API for privileged operations such as payment processing.
 
+## Technology stack
+
+- React 19 and React Router 7
+- Vite 8 and Tailwind CSS 4
+- Firebase Authentication and Cloud Firestore
+- Express 5 with Firebase Admin
+- Stripe Payment Element, PaymentIntents, Refunds, and webhooks
+- OpenTripMap place search
+- jsPDF ticket generation
+
+For system design, runtime boundaries, data collections, and payment trust boundaries, see [ARCHITECTURE.md](./ARCHITECTURE.md).
+
 ## Features
 
 - Customer tour discovery, package details, and booking flow

@@ -2,6 +2,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { jsPDF } from "jspdf";
 import { useEffect, useState } from "react";
 import logo from "../../assets/logo-128.jpg";
+import BrandMark from "../common/BrandMark.jsx";
 import { db } from "../../services/firebase/firebase.js";
 import { peso } from "../../utils/formatters.js";
 
@@ -513,11 +514,7 @@ function PrintableTicket({ booking, onClose }) {
             <div className="flex flex-col justify-between gap-4 border-b border-[#e3e9e3] pb-6 sm:flex-row sm:items-center">
               <div className="flex items-center gap-3">
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#dfe7df] bg-white p-1 shadow-sm">
-                  <img
-                    src={logo}
-                    alt="Elsewhere logo"
-                    className="h-full w-full rounded-xl object-cover"
-                  />
+                  <BrandMark className="h-full w-full" />
                 </div>
                 <div>
                   <p className="font-serif text-2xl leading-none tracking-[-0.5px] text-[#315b47]">
@@ -653,7 +650,7 @@ function PrintableTicket({ booking, onClose }) {
 
             <div className="mt-8 flex flex-col gap-4 border-t border-dashed border-[#cfd9cf] pt-5 text-xs text-[#7a7b75] sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
-                <img src={logo} alt="" className="h-7 w-7 rounded-lg object-cover" />
+                <BrandMark className="h-7 w-7 shrink-0" />
                 <span>Booked {formatDate(booking.createdAt, "Booking date unavailable")}</span>
               </div>
               <span className="font-medium text-[#59635b]">
@@ -666,7 +663,7 @@ function PrintableTicket({ booking, onClose }) {
         <article className="print-ticket-print-only">
           <div className="print-pass-top">
             <div className="print-pass-brand">
-              <img src={logo} alt="Elsewhere logo" className="print-pass-logo" />
+              <BrandMark className="print-pass-logo" />
               <div>
                 <p className="print-pass-brand-name">elsewhere</p>
                 <p className="print-pass-brand-tag">Journey pass</p>

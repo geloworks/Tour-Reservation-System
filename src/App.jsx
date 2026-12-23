@@ -21,6 +21,7 @@ const Payment = lazy(() => import("./pages/customer/PaymentPage.jsx"));
 const Admin = lazy(() => import("./pages/admin/AdminPage.jsx"));
 const Staff = lazy(() => import("./pages/staff/StaffPage.jsx"));
 const AuthAction = lazy(() => import("./pages/AuthAction.jsx"));
+const InfoPage = lazy(() => import("./pages/InfoPage.jsx"));
 
 function App() {
   const [user, setUser] = useState(undefined);
@@ -205,6 +206,9 @@ function App() {
           <Route path="/notifications" element={<CustomerNotifications />} />
           <Route path="/payment" element={<Payment user={user} />} />
           <Route path="/bookings" element={<CustomerBookings />} />
+          <Route path="/about" element={<InfoPage />} />
+          <Route path="/booking-guide" element={<InfoPage />} />
+          <Route path="/cancellation-policy" element={<InfoPage />} />
           <Route
             path="/staff/*"
             element={
@@ -233,7 +237,7 @@ function App() {
       </Suspense>
       {notification && (
         <p
-          className="fixed bottom-5 right-5 z-60 rounded-xl bg-[#315b47] px-4 py-3 text-sm font-medium text-white shadow-lg"
+          className="fixed bottom-5 right-5 z-60 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--accent-primary)] px-4 py-3 text-sm font-medium text-white shadow-[var(--shadow-sticky)]"
           role="status"
         >
           {notification}
