@@ -332,6 +332,9 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
           }
 
           const createdAt = admin.firestore.FieldValue.serverTimestamp();
+          const activityReference = db
+            .collection("activities")
+            .doc(`review_${bookingId}`);
           transaction.create(reviewReference, {
             bookingId,
             tourId,
@@ -340,6 +343,17 @@ function createPaymentRouter({ admin, db, stripe, verifyFirebaseUser }) {
             rating,
             comment: trimmedComment,
             status: "Visible",
+            createdAt,
+          });
+          transaction.create(activityReference, {
+            userId: request.firebaseUser.uid,
+            userName: booking.customerName || "Traveler",
+            userEmail: booking.customerEmail || "",
+            type: "review_submitted",
+            description: `Submitted a ${rating}-star review for ${booking.tourName || "a tour"}`,
+            bookingId,
+            tourId,
+            rating,
             createdAt,
           });
           transaction.update(bookingReference, {

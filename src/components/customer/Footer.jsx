@@ -10,6 +10,7 @@ import {
 import BrandMark from "../common/BrandMark.jsx";
 import { Link } from "react-router-dom";
 import { auth, db } from "../../services/firebase/firebase.js";
+import { recordActivity } from "../../services/firebase/activity.js";
 
 function splitFullName(name = "") {
   const [firstName = "", ...lastNameParts] = name.trim().split(/\s+/);
@@ -102,6 +103,15 @@ function Footer() {
         message: String(form.get("message") || "").trim(),
         createdAt: serverTimestamp(),
       });
+      if (auth.currentUser) {
+        void recordActivity(
+          auth.currentUser,
+          "contact_message_sent",
+          "Sent a contact message",
+        ).catch((activityError) =>
+          console.error("Unable to record contact activity:", activityError),
+        );
+      }
       formElement.reset();
       setContactSent(true);
     } catch (error) {

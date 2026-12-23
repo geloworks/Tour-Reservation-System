@@ -357,7 +357,13 @@ function AuthModal({ initialMode = "signup", onClose }) {
       <section
         aria-labelledby="auth-title"
         aria-modal="true"
-        className="relative my-auto h-[min(720px,calc(100dvh-2rem))] w-full max-w-md overflow-y-auto overscroll-contain rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-sticky)] sm:p-10"
+        className={`relative my-auto w-full max-w-md overflow-y-auto overscroll-contain rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-7 shadow-[var(--shadow-sticky)] ${
+          isReset
+            ? "max-h-[calc(100dvh-2rem)] sm:px-7 sm:pb-7"
+            : isSignup
+              ? "h-[min(720px,calc(100dvh-2rem))] sm:p-10"
+              : "max-h-[calc(100dvh-2rem)] sm:px-7 sm:pb-7"
+        }`}
         role="dialog"
       >
         <button

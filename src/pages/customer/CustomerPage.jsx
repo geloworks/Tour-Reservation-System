@@ -342,6 +342,14 @@ function Customer() {
             : item,
         ),
       );
+      void recordActivity(
+        user,
+        "review_vote",
+        `${vote === "helpful" ? "Marked a review helpful" : "Marked a review not helpful"} for ${detailsTour?.name || "a tour"}`,
+        { reviewId: review.id, vote },
+      ).catch((activityError) =>
+        console.error("Unable to record review vote activity:", activityError),
+      );
     } catch (error) {
       console.error("Unable to update review vote:", error);
       setReviewVoteErrors((current) => ({
@@ -556,6 +564,14 @@ function Customer() {
             Number(bookingTour.cancellationRefundPercentage) || null,
           notes: String(form.get("notes") || "").trim(),
         }),
+      );
+      void recordActivity(
+        user,
+        "booking_checkout_started",
+        `Started checkout for ${bookingTour.name || "a tour"} for ${guests} ${guests === 1 ? "guest" : "guests"}`,
+        { tourId: bookingTour.id, tourName: bookingTour.name || "" },
+      ).catch((activityError) =>
+        console.error("Unable to record booking checkout activity:", activityError),
       );
       setBookingTour(null);
       navigate("/payment");

@@ -5,6 +5,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import Footer from "../../components/customer/Footer.jsx";
 import Navbar from "../../components/customer/Navbar.jsx";
 import { stripeServerUrl } from "../../services/stripePayments.js";
+import { recordActivity } from "../../services/firebase/activity.js";
 import { peso } from "../../utils/formatters.js";
 
 const stripePromise = loadStripe(
@@ -209,6 +210,14 @@ function Payment({ user }) {
 
       sessionStorage.removeItem("pendingBooking");
       sessionStorage.removeItem("pendingPaymentIntentId");
+      void recordActivity(
+        user,
+        "booking_checkout_cancelled",
+        `Cancelled checkout for ${draft?.tourName || "a tour"}`,
+        { tourId: draft?.tourId || "", draftId: draft?.draftId || "" },
+      ).catch((activityError) =>
+        console.error("Unable to record checkout cancellation activity:", activityError),
+      );
       navigate("/trips");
     } catch (cancelError) {
       console.error("Unable to leave unpaid booking checkout:", cancelError);

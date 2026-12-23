@@ -83,7 +83,7 @@ function Hero({ tours = [], isLoading = false }) {
                   </p>
                   <p
                     aria-live="polite"
-                    className="mt-2 font-serif text-[28px] leading-[1.08] tracking-[var(--tracking-display)] text-[var(--text-primary)] sm:text-[34px]"
+                    className="mt-2 font-serif text-[22px] leading-[1.12] tracking-[var(--tracking-display)] text-[var(--text-primary)] sm:text-[26px]"
                   >
                     {slide.name || "Explore this trip"}
                   </p>
